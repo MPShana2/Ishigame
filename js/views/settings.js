@@ -70,7 +70,15 @@ function audioGroup() {
   };
   return [LT('autoplay', 'Play words automatically', 'After a correct reading, and in lessons.'), LC('voice', 'Voice', [['random', 'Mix them'], ['f', 'Female'], ['m', 'Male']]),
     LT('keepAudio', 'Keep recordings I’ve heard', 'So they also play offline.'),
-    h('fieldset', h('legend', 'Save sound for offline use'), h('div.range', h('span', 'Levels'), from, h('span', 'to'), to, b), line)];
+    h('fieldset', h('legend', 'Save sound for offline use'), h('div.range', h('span', 'Levels'), from, h('span', 'to'), to, b), line),
+    h('fieldset', h('legend', 'Upload sounds to the private repo'),
+      h('p.quiet', 'Moves every recording saved on this device into the repo, so other devices can fetch them from there instead. This can take a while for thousands of files — keep this open.'),
+      h('div.actions', h('button', { type: 'button', onclick: async e => {
+        const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Uploading…';
+        try { const n = await sync.uploadAudio((done, total) => { line.textContent = `${done.toLocaleString()} of ${total.toLocaleString()} uploaded…`; }); line.textContent = n ? `${n.toLocaleString()} recordings uploaded and links rewritten.` : 'No recordings saved on this device yet.'; }
+        catch (x) { line.textContent = x.message; }
+        btn.disabled = false; btn.textContent = 'Upload sounds to repo';
+      } }, 'Upload sounds to repo')))]);
 }
 
 async function refresh(e) {

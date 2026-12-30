@@ -15,10 +15,14 @@ function choose(list, reading) {
   if (state.local.voice !== 'random') { const v = pool.filter(a => a[2] === state.local.voice); if (v.length) pool = v; }
   return pool[Math.floor(Math.random() * pool.length)];
 }
+async function fetchAudio(url) {
+  return fetch(url, url.includes('api.github.com') && state.gh
+    ? { headers: { Authorization: `Bearer ${state.gh.token}`, Accept: 'application/vnd.github.raw+json' } } : undefined);
+}
 export async function audioBlob(url) {
   const saved = await idb.get('audio', url);
   if (saved) return saved;
-  const res = await fetch(url);
+  const res = await fetchAudio(url);
   if (!res.ok) throw new Error('audio');
   const blob = await res.blob();
   if (state.local.keepAudio) await idb.put('audio', blob, url).catch(() => {});
@@ -61,7 +65,7 @@ export async function saveAudio(from, to, onProgress) {
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (i < urls.length && !stop) {
       const url = urls[i++];
-      try { const res = await fetch(url); if (!res.ok) throw 0; const b = await res.blob(); await idb.put('audio', b, url); bytes += b.size; } catch { failed++; if (failed > 20) stop = true; }
+      try { const res = await fetchAudio(url); if (!res.ok) throw 0; const b = await res.blob(); await idb.put('audio', b, url); bytes += b.size; } catch { failed++; if (failed > 20) stop = true; }
       if (onProgress(++done, urls.length, bytes) === false) stop = true;
     }
   }));

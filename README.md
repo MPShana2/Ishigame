@@ -1,6 +1,6 @@
 # Ishigame
 
-A personal kanji and vocabulary review app that installs from the browser on Android and Windows, works offline, and syncs your progress through a private GitHub repo you own. The lessons are downloaded once from WaniKani and frozen in that private repo, so no WaniKani account is needed afterwards. No WaniKani content is stored in this public repo, and nothing is ever written to your WaniKani account.
+A personal kanji and vocabulary review app that installs from the browser on Android and Windows, works offline, and syncs your progress through a private GitHub repo you own. The lessons are frozen in that private repo, so the app is fully standalone. No lesson content is stored in this public repo.
 
 ## Set it up
 
@@ -11,12 +11,11 @@ A personal kanji and vocabulary review app that installs from the browser on And
 
 **2. Set up your PC first**
 1. Open that address in Chrome or Edge. Connect a second, **private** GitHub repo, `ishigame-progress`, and make a token that can only reach that repo, with **Contents: Read and write**.
-2. Enter your WaniKani token once. Ishigame downloads every level your account covers, saves a frozen copy in the private repo, and then forgets the token.
-3. Choose your WaniKani progress or a fresh start.
-4. Press the install icon in the address bar.
+2. Choose a fresh start, or import your progress from a backup.
+3. Press the install icon in the address bar.
 
 **3. Add your phone and tablet**
-1. On the phone or tablet, open the same address in Chrome and connect the same private repo. The lessons load from there — no WaniKani token needed.
+1. On the phone or tablet, open the same address in Chrome and connect the same private repo. The lessons load from there.
 2. If you prefer, use **Settings > Sync between devices > Add another device** on the PC to get a setup code, then paste or scan it on the other device.
 3. In Chrome's menu choose **Add to Home screen > Install**.
 4. For sound without a connection, use **Settings > Sound > Save sound**.
@@ -40,7 +39,6 @@ Plain HTML, CSS and JavaScript with no build step.
 | `js/srs.js` | Stages, timings, unlocks and levelling |
 | `js/answers.js` | Answer checking and the typo options |
 | `js/merge.js`, `js/sync.js` | Combining devices and GitHub sync |
-| `js/wk.js` | One-time download from the WaniKani API |
 | `js/store.js` | Storage on the device |
 | `js/session.js`, `js/views/` | Quizzes and screens |
 | `js/keytest.js` | The keyboard test in Settings |
@@ -51,7 +49,7 @@ Plain HTML, CSS and JavaScript with no build step.
 - `data/strokes.json` is from [KanjiVG](https://kanjivg.tagaini.net) by Ulrich Apel, CC BY-SA 3.0, reduced and rounded.
 - `data/pitch.json` is from [Kanjium](https://github.com/mifunetoshiro/kanjium), CC BY-SA 4.0, reduced.
 - `data/kanji.json` uses frequency data from [KANJIDIC](https://www.edrdg.org/edrdg/licence.html) (EDRDG), with JLPT and school grades as compiled in Smouldering Durtles.
-- [WanaKana](https://github.com/WaniKani/WanaKana) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT.
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT.
 - Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans, SIL Open Font License. Cut down to the characters used here.
 
-Licence texts are in `licences/`. WaniKani is a service by Tofugu, which has no connection with this app.
+Licence texts are in `licences/`.

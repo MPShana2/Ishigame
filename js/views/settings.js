@@ -135,13 +135,13 @@ export function settingsView(install) {
       C('reviewSet', 'Reviews in a set', [[10, '10'], [15, '15'], [25, '25'], [50, '50'], [100, '100'], [0, 'All of them at once']], 'A short set has an end in sight, with a natural place to rest.'), C('reviewOrder', 'Review order', [['shuffle', 'Shuffled'], ['level', 'Lowest level first'], ['stage', 'Lowest stage first'], ['type', 'Radicals, kanji, words'], ['oldest', 'Longest waiting first']]),
       T('levelFirst', 'Put items that help me level up first'), T('backToBack', 'Ask meaning and reading back to back'), C('partOrder', 'Which comes first', [['mixed', 'Either'], ['meaning', 'Meaning'], ['reading', 'Reading']]),
       h('fieldset', h('legend', 'Flashcard mode'), h('p.quiet', 'See the answer and mark yourself, with no typing.'), T('ankiMeaning', 'For meanings'), T('ankiReading', 'For readings'))),
-    group('Item details', T('showWkMnemonics', 'Show WaniKani’s mnemonics'), T('hideTranslations', 'Hide sentence translations until tapped'), T('showPitch', 'Show pitch accent'), T('onInKatakanaDisplay', 'Show on’yomi in katakana')),
+    group('Item details', T('showMnemonics', 'Show mnemonics'), T('hideTranslations', 'Hide sentence translations until tapped'), T('showPitch', 'Show pitch accent'), T('onInKatakanaDisplay', 'Show on’yomi in katakana')),
     group('Sound', audioGroup()),
     group('Look', LC('theme', 'Theme', [['auto', 'Match the device'], ['light', 'Light'], ['dark', 'Dark']]), LC('quizLook', 'Question background', [['calm', 'Calm'], ['colour', 'Full colour']], 'Calm keeps the item’s colour to one band, which is easier on the eyes over a long session.'), LC('kanjiFont', 'Kanji style', [['klee', 'Textbook'], ['system', 'This device’s own'], ['mincho', 'Printed'], ['random', 'A different one each question']]), LC('textSize', 'Text size', [[90, 'Small'], [100, 'Normal'], [112, 'Large'], [125, 'Very large']])),
     group('Sync between devices', syncGroup(), h('hr'), h('button', { type: 'button', onclick: addDevice }, 'Add another device')),
     group('Content',
       h('p', `${state.subjects.size.toLocaleString()} items${state.content?.at ? `, loaded ${dateText(state.content.at / 1000)}` : ''}. Levels 1 to ${store.granted()}.`),
-      h('p.quiet', 'The lessons were downloaded once from WaniKani and are frozen in your private repo. No account or token is needed any more.'), h('button', { type: 'button', onclick: refresh }, 'Reload from private repo')),
+      h('p.quiet', 'The lessons are frozen in your private repo, and sound is saved on this device. Nothing is fetched from anywhere else.'), h('button', { type: 'button', onclick: refresh }, 'Reload from private repo')),
     group('Breaks and reminders',
       state.head.vac ? h('button', { type: 'button', onclick: async () => { await store.setVacation(false); location.hash = '#/home'; } }, 'End break') : h('div', h('p', 'Going away? A break pauses every review timer until you’re back.'), h('button', { type: 'button', onclick: async () => { await store.setVacation(true); location.hash = '#/home'; } }, 'Start a break')),
       h('label.tick', h('input', { type: 'checkbox', checked: state.local.remind, onchange: e => remind(e.target.checked, e) }), h('span', 'Remind me when reviews are waiting', h('span.quiet', 'The browser decides when it can check, often only once or twice a day.')))),
@@ -150,7 +150,7 @@ export function settingsView(install) {
       h('hr'), h('div.actions', h('button.danger', { type: 'button', onclick: restart }, 'Start over'), h('button.danger', { type: 'button', onclick: async () => { if (await dialog('Remove everything from this device?', h('p', state.gh ? 'Your progress stays in your GitHub repo.' : 'You aren’t syncing, so download a backup first if you want to keep your progress.'), [['', 'Cancel', '.plain'], ['ok', 'Remove', '.danger']]) === 'ok') { await store.eraseDevice(); location.replace('./'); } } }, 'Remove from this device'))),
     group('About and credits',
       h('p', `Version ${VERSION}`), state.update && h('button', { type: 'button', onclick: state.update }, 'Update to the new version'),
-      h('p', 'Lessons and recordings are WaniKani’s, by Tofugu, downloaded once with your own account for your own study. Ishigame isn’t made or endorsed by them.'),
+      h('p', 'Lessons and recordings are a private snapshot, saved for personal study. Ishigame is a standalone app.'),
       h('p', 'Typo rules and many of the options follow Smouldering Durtles (github.com/jerryhcooke/smouldering_durtles), based on Flaming Durtles by Ernst Jan Plugge (Apache License 2.0).'),
-      h('p', 'Stroke order: KanjiVG by Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Kanji data: KANJIDIC by EDRDG. Kana typing: WanaKana. Fonts: Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans (SIL Open Font License).')));
+      h('p', 'Stroke order: KanjiVG by Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Kanji data: KANJIDIC by EDRDG. Kana typing: bundled kana library. Fonts: Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans (SIL Open Font License).')));
 }

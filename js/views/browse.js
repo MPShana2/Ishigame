@@ -58,7 +58,7 @@ export function browseView(query) {
 
 export function levelView(n) {
   const level = Number(n), lv = state.byLevel.get(level);
-  if (!lv || level > store.granted()) return h('main.page', h('h1', `Level ${n}`), h('p', 'This level isn’t covered by your WaniKani plan.'), h('a', { href: '#/browse' }, 'Browse'));
+  if (!lv || level > store.granted()) return h('main.page', h('h1', `Level ${n}`), h('p', 'This level isn’t in your collection.'), h('a', { href: '#/browse' }, 'Browse'));
   const top = Math.min(state.topLevel, store.granted());
   return h('main.page', h('header.pager', level > 1 ? h('a', { href: `#/level/${level - 1}` }, `Level ${level - 1}`) : h('span'), h('h1', `Level ${level}`), level < top ? h('a', { href: `#/level/${level + 1}` }, `Level ${level + 1}`) : h('span')),
     lv.r.length > 0 && [h('h2', 'Radicals'), sheet(lv.r, { sub: true })], h('h2', 'Kanji'), sheet(lv.k, { sub: true }), h('h2', 'Vocabulary'), sheet(lv.v, { sub: true, words: true }));

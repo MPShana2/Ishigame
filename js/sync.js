@@ -63,7 +63,7 @@ async function writeFile(gh, name, text, message) {
   throw new SyncError('Another device saved right now. Try again in a moment.', 'later');
 }
 
-/** Put the frozen WaniKani snapshot in the private repo, so other devices never need WaniKani. */
+/** Put the frozen lessons in the private repo, so other devices load them from there. */
 export async function saveContent() {
   if (!state.gh) return false;
   await writeFile(state.gh, 'content.json', JSON.stringify(await exportSnapshot()), 'Update Ishigame content');

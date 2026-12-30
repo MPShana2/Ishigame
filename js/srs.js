@@ -1,5 +1,5 @@
 // The review schedule. Pure functions only, so the tests can run them outside a browser.
-// Rules follow WaniKani's published ones: knowledge.wanikani.com/wanikani/srs-stages
+// The SRS stages and timings used by this app.
 
 export const HOUR = 3600;
 export const STAGE_NAMES = ['Lesson', 'Apprentice 1', 'Apprentice 2', 'Apprentice 3', 'Apprentice 4', 'Guru 1', 'Guru 2', 'Master', 'Enlightened', 'Burned'];
@@ -11,7 +11,7 @@ export const GROUPS = [
   { key: 'burned', name: 'Burned', stages: [9] },
 ];
 
-// Seconds until the next review for each stage. Replaced by WaniKani's own values on download.
+// Seconds until the next review for each stage.
 export const DEFAULT_SYSTEMS = {
   1: { name: 'Default', pass: 5, burn: 9, iv: [0, 14400, 28800, 82800, 169200, 601200, 1206000, 2588400, 10364400, 0] },
   2: { name: 'Accelerated', pass: 5, burn: 9, iv: [0, 7200, 14400, 28800, 82800, 601200, 1206000, 2588400, 10364400, 0] },
@@ -29,7 +29,7 @@ export function nextStage(stage, wrong, sys = DEFAULT_SYSTEMS[1]) {
   return Math.max(1, stage - Math.ceil(wrong / 2) * factor);
 }
 
-/** Reviews open on the hour, as on WaniKani. */
+/** Reviews open on the hour. */
 export function availableAt(stage, now, sys = DEFAULT_SYSTEMS[1]) {
   if (stage < 1 || stage >= sys.burn) return 0;
   return Math.floor((now + sys.iv[stage]) / HOUR) * HOUR;

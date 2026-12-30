@@ -1,5 +1,4 @@
 // A setup code carries the GitHub connection from one of your devices to another, so nothing long is typed on a phone.
-// WaniKani is no longer involved: the lessons are already in the private repo.
 import { state } from './store.js';
 const PREFIX = 'ishigame1.';
 export function makeCode() {

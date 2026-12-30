@@ -32,7 +32,7 @@ function mine(s, key) {
   return box;
 }
 
-const mnemonics = (text, hint) => state.settings.showWkMnemonics && text ? [rich(text), hint && h('div.hint', rich(hint))] : [];
+const mnemonics = (text, hint) => state.settings.showMnemonics && text ? [rich(text), hint && h('div.hint', rich(hint))] : [];
 
 function readingGroups(s) {
   if (s.t !== 'k') return h('p.readings', { lang: 'ja' }, s.r.filter(r => r[2]).map(showReading).join('、'));
@@ -97,8 +97,8 @@ function schedule(s) {
 
 export async function itemView(id) {
   const s = state.subjects.get(Number(id));
-  if (!s || s.l > store.granted()) return h('main.page', h('h1', 'Item not found'), h('p', s ? 'This item is above the level your WaniKani plan covers.' : 'It may have been removed from WaniKani.'), h('p', h('a', { href: '#/browse' }, 'Browse all items')));
+  if (!s || s.l > store.granted()) return h('main.page', h('h1', 'Item not found'), h('p', s ? 'This item is above the highest level in your collection.' : 'It may have been removed.'), h('p', h('a', { href: '#/browse' }, 'Browse all items')));
   const d = await store.detail(s.id);
   return h('main.page.item', itemHead(s), itemInfo(s, d), schedule(s),
-    h('p.outside', s.c && s.t !== 'r' && h('a', { href: `https://jisho.org/search/${encodeURIComponent(s.c)}`, target: '_blank', rel: 'noopener' }, 'Look up on Jisho'), d.url && h('a', { href: d.url, target: '_blank', rel: 'noopener' }, 'Open on WaniKani')));
+    h('p.outside', s.c && s.t !== 'r' && h('a', { href: `https://jisho.org/search/${encodeURIComponent(s.c)}`, target: '_blank', rel: 'noopener' }, 'Look up on Jisho')));
 }

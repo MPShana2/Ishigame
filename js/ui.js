@@ -1,7 +1,7 @@
 // Small helpers for building screens. All text goes in as text, never as HTML.
 import { state, granted } from './store.js';
 
-export const VERSION = '1.3.0'; // the same as in sw.js
+export const VERSION = '1.4.0'; // the same as in sw.js
 import { toKata } from './answers.js';
 
 export function h(tag, props, ...kids) {
@@ -72,7 +72,7 @@ export function cell(s, { sub = false } = {}) {
 }
 export const sheet = (list, opts) => h(`div.sheet${opts?.words ? '.words' : ''}`, list.map(s => cell(s, opts)));
 
-/** WaniKani marks up its mnemonics with a few tags. Only those are recognised; anything else stays plain text. */
+/** Mnemonics are marked up with a few tags. Only those are recognised; anything else stays plain text. */
 export function rich(text) {
   const root = h('p.mnemonic'), stack = [root];
   const names = { radical: 'mark.radical', kanji: 'mark.kanji', vocabulary: 'mark.vocab', meaning: 'mark.meaning', reading: 'mark.reading', ja: 'span', em: 'em', strong: 'strong', b: 'strong', i: 'em' };

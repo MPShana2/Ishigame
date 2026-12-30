@@ -1,7 +1,6 @@
 // Everything the app remembers. Lives in the browser's own database (IndexedDB) on this device.
 import * as srs from './srs.js';
 import { emptySave, mergeSaves, mergeRecord } from './merge.js';
-import * as wk from './wk.js';
 
 const DB = 'ishigame';
 let dbp;
@@ -42,12 +41,13 @@ export const DEFAULTS = {
   autoAdvance: false, showInfo: 'wrong', showAlternatives: true, showStageChange: true, wrongDelay: 0,
   ankiMeaning: false, ankiReading: false, backToBack: false, partOrder: 'mixed',
   lessonBatch: 5, lessonOrder: 'level-type', reviewSet: 25, reviewOrder: 'shuffle', levelFirst: false,
-  hideTranslations: true, showWkMnemonics: true, showPitch: true, onInKatakanaDisplay: false,
+  hideTranslations: true, showMnemonics: true, showPitch: true, onInKatakanaDisplay: false,
 };
 /** Settings that belong to this device only. */
 /** Saved settings on top of the defaults. An older version called the set size `reviewMax`. */
 function readSettings(values, u) {
-  const { reviewMax, ...rest } = values ?? {};
+  const { reviewMax, showWkMnemonics, ...rest } = values ?? {};
+  if (showWkMnemonics !== undefined && rest.showMnemonics === undefined) rest.showMnemonics = showWkMnemonics;
   return { ...DEFAULTS, ...(u ? { ...(reviewMax && { reviewSet: reviewMax }), ...rest } : null) };
 }
 export const LOCAL_DEFAULTS = { theme: 'auto', quizLook: 'calm', kanjiFont: 'klee', textSize: 100, autoplay: true, voice: 'random', keepAudio: true, haptics: false, remind: false };
@@ -55,7 +55,7 @@ export const LOCAL_DEFAULTS = { theme: 'auto', quizLook: 'calm', kanjiFont: 'kle
 export const state = {
   subjects: new Map(), recs: new Map(), notes: new Map(), byLevel: new Map(), systems: srs.DEFAULT_SYSTEMS,
   level: 1, topLevel: 1, settings: { ...DEFAULTS }, local: { ...LOCAL_DEFAULTS },
-  head: null, settingsU: 0, wk: null, gh: null, content: null, session: null, lessonSession: null, device: '',
+  head: null, settingsU: 0, gh: null, content: null, session: null, lessonSession: null, device: '',
 };
 
 const listeners = new Set();
@@ -64,10 +64,9 @@ const emit = what => { for (const fn of [...listeners]) fn(what); };
 
 export const now = () => Math.floor(Date.now() / 1000);
 export const sysOf = s => state.systems[s.y] ?? state.systems[1] ?? srs.DEFAULT_SYSTEMS[1];
-// Once a snapshot is loaded, its highest level is the limit; before that, use the WaniKani plan.
-export const granted = () => state.content?.granted ?? state.wk?.granted ?? 3;
+export const granted = () => state.content?.granted ?? Math.max(1, state.topLevel);
 
-const META = ['head', 'settings', 'local', 'wk', 'gh', 'content', 'systems', 'session', 'lessonSession', 'device'];
+const META = ['head', 'settings', 'local', 'gh', 'content', 'systems', 'session', 'lessonSession', 'device'];
 export async function load() {
   await readDisk();
   if (!state.device) { state.device = crypto.randomUUID().slice(0, 8); await idb.put('meta', state.device, 'device'); }
@@ -89,7 +88,7 @@ async function readDisk() {
   state.settings = readSettings(got.settings?.values, got.settings?.u);
   state.settingsU = got.settings?.u ?? 0;
   state.local = { ...LOCAL_DEFAULTS, ...got.local };
-  for (const k of ['wk', 'gh', 'content', 'session', 'lessonSession']) state[k] = got[k] ?? null;
+  for (const k of ['gh', 'content', 'session', 'lessonSession']) state[k] = got[k] ?? null;
   state.systems = got.systems ?? srs.DEFAULT_SYSTEMS;
   state.device = got.device ?? '';
   recomputeLevel();
@@ -350,57 +349,10 @@ export async function startFresh(level = 1) {
   await clearSessions();
   await replaceSave(save);
 }
-export async function startFromWaniKani(level, { items, notes }) {
-  const save = emptySave();
-  save.epoch = now(); save.base = level;
-  for (const [id, r] of Object.entries(items)) if (state.subjects.has(Number(id))) save.items[id] = r;
-  save.notes = notes;
-  save.settings = { values: { ...state.settings }, u: state.settingsU };
-  await clearSessions();
-  await replaceSave(save);
-}
 
-/* ---------- WaniKani content ---------- */
-export async function checkAccess() {
-  const user = await wk.fetchUser(state.wk.token);
-  await saveMeta('wk', { ...state.wk, ...user });
-  return user;
-}
-/** Download everything, or only what changed since last time. Keeps to the levels the account covers. */
-export async function downloadContent(onProgress, full = false) {
-  const { token } = state.wk;
-  const user = await checkAccess();
-  const systems = await wk.fetchSystems(token);
-  // A subscription that now covers more levels needs the full list, not just recent changes.
-  const since = !full && state.content?.granted === user.granted ? state.content.updated : null;
-  const { items, updated } = await wk.fetchSubjects(token, { since }, onProgress);
-  const keep = items.filter(i => !i.hidden && i.subject.l <= user.granted), drop = items.filter(i => i.hidden).map(i => i.subject.id);
-  await idb.putMany('subjects', keep.map(i => i.subject));
-  await idb.putMany('details', keep.map(i => i.detail));
-  await idb.delMany('subjects', drop); await idb.delMany('details', drop);
-  if (Object.keys(systems).length) await saveMeta('systems', systems);
-  setSubjects(await idb.all('subjects'));
-  await saveMeta('content', { updated: updated ?? state.content?.updated ?? null, granted: user.granted, count: state.subjects.size, at: Date.now() });
-  // Pictures that didn't arrive last time, or this time: ask for just those again.
-  const bare = [...state.subjects.values()].filter(x => x.t === 'r' && !x.c && !x.svg).map(x => x.id);
-  let missing = bare.length;
-  if (bare.length) {
-    const again = await wk.fetchSubjects(token, { ids: bare });
-    const found = again.items.filter(i => i.subject.svg && !i.hidden).map(i => i.subject);
-    await idb.putMany('subjects', found);
-    for (const x of found) Object.assign(state.subjects.get(x.id), x);
-    missing -= found.length;
-  }
-  recomputeLevel();
-  touch();
-  if (state.head.epoch) { const ids = unlockNow(); await idb.putMany('items', ids.map(row)); }
-  tell('content');
-  emit('content');
-  return { changed: keep.length, removed: drop.length, missing, user };
-}
 export const detail = id => idb.get('details', id);
 
-/** A frozen copy of everything downloaded from WaniKani, kept in the private progress repo instead of the public app. */
+/** A frozen copy of the lessons, kept in the private progress repo instead of the public app. */
 export async function exportSnapshot() {
   return { v: 1, systems: state.systems, subjects: await idb.all('subjects'), details: await idb.all('details') };
 }

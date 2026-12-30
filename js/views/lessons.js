@@ -40,7 +40,7 @@ function batchView(ids, waiting) {
     if (items[at] !== s) return;
     body.replaceChildren(itemHead(s), itemInfo(s, d));
     dots.replaceChildren(...items.map((x, n) => h(`button.${TYPE_CLASS[x.t]}`, { type: 'button', 'aria-current': n === at ? 'true' : null, 'aria-label': mainMeaning(x), onclick: () => show(n) }, glyph(x))));
-    back.disabled = at === 0;
+    back.style.visibility = at === 0 ? 'hidden' : '';
     next.textContent = at === items.length - 1 ? 'Start the quiz' : 'Next';
     scrollTo(0, 0);
     if (state.local.autoplay && s.t !== 'r' && s.t !== 'k' && d.au.length) playWord(s, d, s.r.find(r => r[2])?.[0], true);

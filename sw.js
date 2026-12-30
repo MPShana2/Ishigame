@@ -1,8 +1,9 @@
 // Keeps a full copy of the app on the device so it opens with no connection.
 // Change VERSION whenever any file in the app changes.
-const VERSION = '1.0.0';
-const CACHE = `ishigame-${VERSION}`;
-const FONTS = 'ishigame-fonts';
+//
+// The copy lives in a database of its own rather than the browser's Cache storage. Every app hosted under the same
+// github.io address shares one Cache storage, and some of them empty all of it when they update.
+const VERSION = '1.1.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/wanakana.min.js', 'vendor/qrcode.js',
   ...['app', 'answers', 'code', 'media', 'merge', 'session', 'srs', 'store', 'sync', 'ui', 'wk'].map(f => `js/${f}.js`),
@@ -12,9 +13,39 @@ const FILES = [
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
+/* ---------- the saved copy ---------- */
+let filesDb;
+function files() {
+  return filesDb ??= new Promise((resolve, reject) => {
+    const open = indexedDB.open('ishigame-files', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('files');
+    open.onsuccess = () => { open.result.onclose = open.result.onversionchange = () => { open.result.close(); filesDb = null; }; resolve(open.result); };
+    open.onerror = () => { filesDb = null; reject(open.error); };
+  });
+}
+async function inFiles(mode, work) {
+  const tx = (await files()).transaction('files', mode), out = work(tx.objectStore('files'));
+  return new Promise((resolve, reject) => { tx.oncomplete = () => resolve(out?.result); tx.onerror = tx.onabort = () => reject(tx.error); });
+}
+const address = path => new URL(path, self.registration.scope).pathname;
+const saved = key => inFiles('readonly', s => s.get(key)).catch(() => undefined);
+const reply = f => new Response(f.body, { headers: { 'Content-Type': f.type } });
+const pack = async res => ({ body: await res.arrayBuffer(), type: res.headers.get('Content-Type') ?? 'application/octet-stream' });
+const LETTERING = 'lettering '; // optional fonts, kept from one version to the next
+
+async function saveAll() {
+  const got = await Promise.all(FILES.map(async f => {
+    const res = await fetch(new Request(f, { cache: 'reload' }));
+    if (!res.ok) throw new Error(`${f}: ${res.status}`);
+    return [`${VERSION} ${address(f)}`, await pack(res)];
+  }));
+  await inFiles('readwrite', s => { for (const [key, f] of got) s.put(f, key); });
+}
+self.addEventListener('install', e => e.waitUntil(saveAll()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('ishigame-') && k !== CACHE && k !== FONTS) await caches.delete(k);
+  const old = (await inFiles('readonly', s => s.getAllKeys())).filter(k => !k.startsWith(`${VERSION} `) && !k.startsWith(LETTERING));
+  await inFiles('readwrite', s => { for (const k of old) s.delete(k); });
+  for (const k of await caches.keys()) if (k.startsWith('ishigame-')) await caches.delete(k); // from version 1.0
   await self.clients.claim();
 })()));
 self.addEventListener('message', e => { if (e.data === 'activate') self.skipWaiting(); });
@@ -23,14 +54,11 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    const hit = await cache.match(e.request, { ignoreSearch: true });
-    if (hit) return hit;
-    if (e.request.mode === 'navigate') return (await cache.match('index.html')) ?? fetch(e.request);
-    const fonts = await caches.open(FONTS), font = await fonts.match(e.request);
-    if (font) return font;
+    const hit = await saved(`${VERSION} ${url.pathname}`) ?? await saved(LETTERING + url.pathname);
+    if (hit) return reply(hit);
+    if (e.request.mode === 'navigate') { const page = await saved(`${VERSION} ${address('index.html')}`); if (page) return reply(page); }
     const res = await fetch(e.request);
-    if (res.ok && url.pathname.endsWith('.woff2')) fonts.put(e.request, res.clone());
+    if (res.ok && url.pathname.endsWith('.woff2')) { const f = await pack(res.clone()); await inFiles('readwrite', s => { s.put(f, LETTERING + url.pathname); }).catch(() => {}); }
     return res;
   })());
 });

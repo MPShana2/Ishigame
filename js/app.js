@@ -23,6 +23,7 @@ const FONTS = { klee: ['"Klee"'], system: ['var(--jp-system)'], mincho: ['"Minch
 function applyLook() {
   const l = state.local, root = document.documentElement;
   root.dataset.theme = l.theme;
+  root.dataset.quiz = l.quizLook;
   root.style.setProperty('--scale', String(l.textSize / 100));
   root.style.setProperty('--kanji', `${FONTS[l.kanjiFont][0]}, var(--jp-system)`);
   const dark = l.theme === 'dark' || (l.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);

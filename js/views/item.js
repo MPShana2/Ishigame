@@ -8,26 +8,25 @@ const later = (promise, wrap = x => x) => { const slot = h('div.slot'); promise.
 const section = (title, ...kids) => h('section.info', h('h3', title), kids);
 const pick = ids => ids.map(id => state.subjects.get(id)).filter(Boolean);
 
-function synonyms(s) {
-  const box = h('div.synonyms');
-  const draw = () => {
-    const list = state.notes.get(s.id)?.syn ?? [];
-    const input = h('input', { type: 'text', placeholder: 'Add your own accepted answer', 'aria-label': 'Add your own accepted answer', autocomplete: 'off', maxlength: '64' });
-    box.replaceChildren(
-      list.length ? h('ul.chips', list.map(x => h('li', x, h('button', { type: 'button', 'aria-label': `Remove ${x}`, onclick: async () => { await store.setNote(s.id, { syn: list.filter(y => y !== x) }); draw(); } }, '×')))) : '',
-      h('form.inline', { onsubmit: async e => { e.preventDefault(); const v = input.value.trim(); if (!v || list.includes(v)) return; await store.setNote(s.id, { syn: [...list, v] }); draw(); } }, input, h('button', { type: 'submit' }, 'Add')));
-  };
-  draw();
-  return box;
-}
-function note(s, key, label) {
-  const box = h('div.note');
+/** Your own answers and notes: shown when there are some, otherwise just one quiet link. */
+function mine(s, key) {
+  const box = h('div.mine'), meaning = key === 'mn';
   const draw = editing => {
-    const text = state.notes.get(s.id)?.[key] ?? '';
-    if (!editing) return box.replaceChildren(text ? h('p.own-note', text) : '', h('button.link', { type: 'button', onclick: () => draw(true) }, text ? 'Edit note' : `Add a ${label} note`));
-    const area = h('textarea', { rows: '3', 'aria-label': `${label} note` }); area.value = text;
-    box.replaceChildren(area, h('div.actions', h('button', { type: 'button', onclick: async () => { await store.setNote(s.id, { [key]: area.value.trim() }); draw(false); } }, 'Save note'), h('button.plain', { type: 'button', onclick: () => draw(false) }, 'Cancel')));
-    area.focus();
+    const n = state.notes.get(s.id), syn = meaning ? n?.syn ?? [] : [], text = n?.[key] ?? '';
+    if (!editing) return box.replaceChildren(
+      syn.length ? h('p', 'You also accept ', h('b', syn.join(', ')), '.') : '', text ? h('p.own-note', text) : '',
+      h('button.link', { type: 'button', onclick: () => draw(true) }, syn.length || text ? 'Edit yours' : meaning ? 'Add your own answer or note' : 'Add a note'));
+    const answers = h('input', { type: 'text', autocomplete: 'off', maxlength: '300', value: syn.join(', ') }), area = h('textarea', { rows: '3' });
+    area.value = text;
+    box.replaceChildren(h('form.form', { onsubmit: async e => {
+      e.preventDefault();
+      const patch = { [key]: area.value.trim() };
+      if (meaning) patch.syn = [...new Set(answers.value.split(',').map(x => x.trim()).filter(Boolean))];
+      await store.setNote(s.id, patch);
+      draw(false);
+    } }, meaning && h('label.field', 'Answers to accept', answers, h('span.quiet', 'Put a comma between them.')), h('label.field', 'Note', area),
+    h('div.actions', h('button', { type: 'submit' }, 'Save'), h('button.plain', { type: 'button', onclick: () => draw(false) }, 'Cancel'))));
+    (meaning ? answers : area).focus();
   };
   draw(false);
   return box;
@@ -52,11 +51,11 @@ export function itemInfo(s, d, { only = null, edit = true, links = true } = {}) 
   const out = h('div.item-info');
   if (only !== 'r') {
     const pos = d.pos.length ? h('p.quiet', d.pos.join(', ')) : '';
-    out.append(section(s.t === 'r' ? 'Name' : 'Meaning', h('p.answer', meanings(s).join(', ')), pos, mnemonics(d.mm, d.mh), edit && [synonyms(s), note(s, 'mn', 'meaning')]));
+    out.append(section(s.t === 'r' ? 'Name' : 'Meaning', h('p.answer', meanings(s).join(', ')), pos, mnemonics(d.mm, d.mh), edit && mine(s, 'mn')));
   }
   if (only !== 'm' && s.r.length) {
     out.append(section('Reading', h('div.reading-row', readingGroups(s), d.au.length ? s.r.filter(r => r[2]).map(r => soundButton(s, d, r[0])) : ''),
-      state.settings.showPitch && s.t === 'v' ? later(pitch(s)) : '', mnemonics(d.rm, d.rh), edit && note(s, 'rn', 'reading')));
+      state.settings.showPitch && s.t === 'v' ? later(pitch(s)) : '', mnemonics(d.rm, d.rh), edit && mine(s, 'rn')));
   } else if (only !== 'r' && s.t === 'n') {
     out.append(section('Sound', h('div.reading-row', h('p.readings', { lang: 'ja' }, s.c), soundButton(s, d, s.c)), state.settings.showPitch ? later(pitch(s)) : ''));
   }

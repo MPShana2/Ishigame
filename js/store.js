@@ -41,11 +41,16 @@ export const DEFAULTS = {
   btnIgnore: true, btnRetry: true, btnLater: false, dontKnow: true,
   autoAdvance: false, showInfo: 'wrong', showAlternatives: true, showStageChange: true, wrongDelay: 0,
   ankiMeaning: false, ankiReading: false, backToBack: false, partOrder: 'mixed',
-  lessonBatch: 5, lessonOrder: 'level-type', reviewMax: 0, reviewOrder: 'shuffle', levelFirst: false,
+  lessonBatch: 5, lessonOrder: 'level-type', reviewSet: 25, reviewOrder: 'shuffle', levelFirst: false,
   hideTranslations: true, showWkMnemonics: true, showPitch: true, onInKatakanaDisplay: false,
 };
 /** Settings that belong to this device only. */
-export const LOCAL_DEFAULTS = { theme: 'auto', kanjiFont: 'klee', textSize: 100, autoplay: true, voice: 'random', keepAudio: true, haptics: false, remind: false };
+/** Saved settings on top of the defaults. An older version called the set size `reviewMax`. */
+function readSettings(values, u) {
+  const { reviewMax, ...rest } = values ?? {};
+  return { ...DEFAULTS, ...(u ? { ...(reviewMax && { reviewSet: reviewMax }), ...rest } : null) };
+}
+export const LOCAL_DEFAULTS = { theme: 'auto', quizLook: 'calm', kanjiFont: 'klee', textSize: 100, autoplay: true, voice: 'random', keepAudio: true, haptics: false, remind: false };
 
 export const state = {
   subjects: new Map(), recs: new Map(), notes: new Map(), byLevel: new Map(), systems: srs.DEFAULT_SYSTEMS,
@@ -70,7 +75,7 @@ export async function load() {
   state.notes = new Map(notes.map(({ id, ...n }) => [id, n]));
   const { items: _i, notes: _n, settings: _s, ...blank } = emptySave();
   state.head = { ...blank, ...head };
-  state.settings = { ...DEFAULTS, ...settings?.values };
+  state.settings = readSettings(settings?.values, settings?.u);
   state.settingsU = settings?.u ?? 0;
   state.local = { ...LOCAL_DEFAULTS, ...local };
   state.wk = wkInfo ?? null; state.gh = gh ?? null; state.content = content ?? null; state.session = session ?? null;
@@ -137,7 +142,7 @@ export function orderedReviews() {
   const by = { level: (a, b) => S(a).l - S(b).l, stage: (a, b) => R(a).s - R(b).s, type: (a, b) => TYPE_ORDER[S(a).t] - TYPE_ORDER[S(b).t], oldest: (a, b) => R(a).a - R(b).a }[state.settings.reviewOrder];
   if (by) ids.sort(by);
   if (state.settings.levelFirst) { const first = id => (S(id).l === state.level && S(id).t !== 'v' && S(id).t !== 'n' && !R(id).pa ? 0 : 1); ids.sort((a, b) => first(a) - first(b)); }
-  return state.settings.reviewMax ? ids.slice(0, state.settings.reviewMax) : ids;
+  return state.settings.reviewSet ? ids.slice(0, state.settings.reviewSet) : ids;
 }
 
 /** Reviews opening in each coming hour: [{t, n}], first entry is what's ready now. */
@@ -256,7 +261,7 @@ async function replaceSave(save, from = 'progress') {
   state.head = head;
   state.recs = new Map(Object.entries(items).map(([id, r]) => [Number(id), r]));
   state.notes = new Map(Object.entries(notes).map(([id, n]) => [Number(id), n]));
-  state.settings = { ...DEFAULTS, ...settings.values }; state.settingsU = settings.u;
+  state.settings = readSettings(settings.values, settings.u); state.settingsU = settings.u;
   recomputeLevel();
   if (state.subjects.size && state.head.epoch) unlockNow();
   await tx(['items', 'notes', 'meta'], 'readwrite', t => {

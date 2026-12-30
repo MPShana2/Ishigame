@@ -59,7 +59,7 @@ export function quizView(session, leave) {
     const id = s.id;
     store.detail(id).then(d => { if (!session.finished && session.d.q.id === id) detail = d; });
   }
-  const setGo = text => { go.setAttribute('aria-label', text); go.replaceChildren(icon(text === 'Check' ? 'check' : 'play')); };
+  const setGo = text => { go.setAttribute('aria-label', text); go.replaceChildren(icon(text === 'Check' ? 'check' : 'next')); };
   const tool = (label, onclick, cls = '') => h(`button.tool${cls}`, { type: 'button', onmousedown: keepFocus, onclick }, label);
 
   async function drawAnki() {
@@ -106,7 +106,9 @@ export function quizView(session, leave) {
     setGo('Next');
     if (state.local.haptics) navigator.vibrate?.(ok ? 25 : 160);
 
-    const lines = [];
+    // Say it in words too, so the result never depends on telling red from green.
+    const verdictLine = h(`p.verdict.${ok ? 'good' : 'bad'}`, icon(ok ? 'check' : 'close'), h('span', ok ? 'Correct' : 'Not quite'));
+    const lines = [verdictLine];
     if (!ok && !anki && verdict.slip) lines.push(h('p', 'Watch the kana size: ', h('b', { lang: 'ja' }, verdict.slip[0]), ' and ', h('b', { lang: 'ja' }, verdict.slip[1]), ' aren’t the same. It’s ', h('b', { lang: 'ja' }, verdict.matched), '.'));
     if (!ok && verdict.near) lines.push(h('p', 'Very close. The answer is spelled ', h('b', verdict.matched), '.'));
     const showNote = ok && verdict.near && set.close !== 'silent';
@@ -118,7 +120,7 @@ export function quizView(session, leave) {
     }
     if (result.rec && set.showStageChange) {
       const up = result.rec.s > result.before.s;
-      lines.push(h(`p.stage-change.${up ? 'up' : 'down'}`, `${up ? 'Up' : result.rec.s === result.before.s ? 'Stays' : 'Down'} ${result.rec.s === result.before.s ? 'at' : 'to'} ${STAGE_NAMES[result.rec.s]}`));
+      verdictLine.append(h(`span.stage-change.${up ? 'up' : 'down'}`, `${up ? 'Up' : result.rec.s === result.before.s ? 'Stays' : 'Down'} ${result.rec.s === result.before.s ? 'at' : 'to'} ${STAGE_NAMES[result.rec.s]}`));
     }
     message.replaceChildren(...lines);
     if (result.levelUp) toast(`Level ${result.levelUp}. New lessons are ready.`, { kind: 'big', ms: 6000 });
@@ -142,7 +144,7 @@ export function quizView(session, leave) {
     const paused = showNote && set.close === 'note-pause';
     if (anki) return advance();
     if (ok && set.autoAdvance && !paused) timer = setTimeout(() => {
-      if (showNote || lines.length) toast(message.textContent, { ms: 4000 });
+      if (lines.length > 1) toast(lines.slice(1).map(l => l.textContent).join(' '), { ms: 4000 });
       advance();
     }, 500);
     else input.focus({ preventScroll: true });
@@ -186,12 +188,11 @@ export function quizView(session, leave) {
   function finish() {
     bind(false);
     const { done, clean } = session.stats, wrong = session.d.done.filter(i => i.wm || i.wr).map(i => state.subjects.get(i.id)), right = session.d.done.filter(i => !i.wm && !i.wr).map(i => state.subjects.get(i.id));
-    const pct = done ? Math.round(100 * clean / done) : 0;
-    const more = session.type === 'lesson' ? store.waitingLessons().length : session.type === 'review' ? store.dueReviews().length : 0;
+        const more = session.type === 'lesson' ? store.waitingLessons().length : session.type === 'review' ? store.dueReviews().length : 0;
     root.replaceWith(h('main.page.summary',
       h('h1', session.type === 'lesson' ? `${plural(done, 'item')} learned` : done ? `${clean} of ${done} right first time` : 'Nothing answered'),
-      session.type === 'lesson' ? h('p', 'They’ll come back as reviews in a few hours.') : done ? h('p.quiet', `${pct}%`) : '',
-      h('div.actions', more ? h('a.button', { href: session.type === 'lesson' ? '#/lessons' : '#/reviews' }, session.type === 'lesson' ? `Next lessons (${more} waiting)` : `Keep going (${more} left)`) : '', h(`a.button${more ? '.plain' : ''}`, { href: session.type === 'practice' ? '#/practice' : '#/home' }, session.type === 'practice' ? 'Back to practice' : 'Home')),
+      session.type === 'lesson' ? h('p', 'They’ll come back as reviews in a few hours.') : more ? h('p', `${plural(more, 'review')} left. Rest your eyes on something far away for a moment first.`) : session.type === 'review' && done ? h('p', 'That’s all of them for now.') : '',
+      h('div.actions', more ? h('a.button', { href: session.type === 'lesson' ? '#/lessons' : '#/reviews' }, session.type === 'lesson' ? `Next lessons (${more} waiting)` : `Next ${Math.min(more, state.settings.reviewSet || more)}`) : '', h(`a.button${more ? '.plain' : ''}`, { href: session.type === 'practice' ? '#/practice' : '#/home' }, session.type === 'practice' ? 'Back to practice' : more && session.type === 'review' ? 'Stop here' : 'Home')),
       wrong.length ? [h('h2', 'Missed'), sheet(wrong, { sub: true })] : '', session.type !== 'lesson' && right.length ? [h('h2', 'Right first time'), sheet(right, { sub: true })] : session.type === 'lesson' ? sheet([...right, ...wrong], { sub: true }) : ''));
     document.body.classList.remove('in-quiz');
     scrollTo(0, 0);

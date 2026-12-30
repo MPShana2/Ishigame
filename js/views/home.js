@@ -47,7 +47,7 @@ export function homeView() {
     h('div.col', paused ? h('section.break', h('p', 'You’re on a break. Every timer is paused.'), h('button', { type: 'button', onclick: () => store.setVacation(false) }, 'End break')) :
     h('section.start',
       s ? h('a.go-reviews', { href: '#/quiz' }, h('b', s.total - s.done.length), h('span', `left in your ${s.type === 'lesson' ? 'lesson quiz' : 'review session'}`), h('em', 'Carry on')) :
-      reviews ? h('a.go-reviews', { href: '#/reviews' }, h('b', reviews.toLocaleString()), h('span', reviews === 1 ? 'review ready' : 'reviews ready'), h('em', 'Start reviews')) :
+      reviews ? h('a.go-reviews', { href: '#/reviews' }, h('b', reviews.toLocaleString()), h('span', reviews === 1 ? 'review ready' : 'reviews ready'), h('em', state.settings.reviewSet && reviews > state.settings.reviewSet ? `Start a set of ${state.settings.reviewSet}` : 'Start reviews')) :
         h('div.go-reviews.empty', h('b', '0'), h('span', next ? `reviews. Next ${until(next)}, at ${clock(next)}` : 'reviews. Learn something new to get started')),
       lessons ? h('a.go-lessons', { href: '#/lessons' }, h('b', lessons.toLocaleString()), h('span', lessons === 1 ? 'lesson' : 'lessons'), h('em', 'Learn')) : h('div.go-lessons.empty', h('b', '0'), h('span', 'lessons'))),
     tl + tr > 0 && h('p.quiet.today', `Today: ${[tr && `${plural(tr, 'review')}, ${Math.round(100 * tc / tr)}% right first time`, tl && plural(tl, 'lesson')].filter(Boolean).join(' and ')}`),

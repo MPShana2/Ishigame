@@ -27,6 +27,8 @@ A personal kanji and vocabulary review app that installs from the browser on And
 - If the same item is reviewed on two offline devices, the later review counts.
 - The GitHub token lasts up to a year. When it ends, the app asks for a new one. Your progress stays on each device in the meantime.
 - Every sync is a commit in your private repo, so older versions of your progress can be found in its history.
+- Other apps on the same `github.io` address share the browser's storage. When removing one, leave “Also clear data” unticked, or it clears them all.
+- If you rename the repo, change `id` in `manifest.webmanifest` to match. It must differ from your other apps', or the browser treats them as one app.
 - Updating the app: upload the changed files, and change `VERSION` at the top of `sw.js` so devices notice.
 
 ## How it's built

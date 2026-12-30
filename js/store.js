@@ -30,6 +30,7 @@ export const idb = {
   keys: s => tx([s], 'readonly', t => t.objectStore(s).getAllKeys()),
   put: (s, v, k) => tx([s], 'readwrite', t => { k === undefined ? t.objectStore(s).put(v) : t.objectStore(s).put(v, k); }),
   putMany: (s, vs) => tx([s], 'readwrite', t => { const o = t.objectStore(s); for (const v of vs) o.put(v); }),
+  putPairs: (s, kvs) => tx([s], 'readwrite', t => { const o = t.objectStore(s); for (const [k, v] of kvs) o.put(v, k); }),
   delMany: (s, ks) => tx([s], 'readwrite', t => { const o = t.objectStore(s); for (const k of ks) o.delete(k); }),
   clear: s => tx([s], 'readwrite', t => { t.objectStore(s).clear(); }),
 };

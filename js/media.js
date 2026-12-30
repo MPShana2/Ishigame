@@ -2,12 +2,13 @@
 import { state, idb } from './store.js';
 import { h, svg, icon, toast } from './ui.js';
 import { toHira } from './answers.js';
+import { levelSounds, keep } from './sounds.js';
 
 const cache = {};
 export const data = name => (cache[name] ??= fetch(`data/${name}.json`).then(r => r.json()).catch(() => { delete cache[name]; return {}; }));
 
 /* ---------- audio ---------- */
-let player = null;
+let player = null, turn = 0;
 globalThis.speechSynthesis?.getVoices(); // the first call only starts loading the list
 function choose(list, reading) {
   let pool = list;
@@ -15,30 +16,30 @@ function choose(list, reading) {
   if (state.local.voice !== 'random') { const v = pool.filter(a => a[2] === state.local.voice); if (v.length) pool = v; }
   return pool[Math.floor(Math.random() * pool.length)];
 }
-async function fetchAudio(url) {
-  return fetch(url, url.includes('api.github.com') && state.gh
-    ? { headers: { Authorization: `Bearer ${state.gh.token}`, Accept: 'application/vnd.github.raw+json' } } : undefined);
-}
-export async function audioBlob(url) {
+/** A recording from this device, or from its level's zip in the repo. Keeping one keeps the whole level. */
+export async function audioBlob(url, level) {
   const saved = await idb.get('audio', url);
   if (saved) return saved;
-  const res = await fetchAudio(url);
-  if (!res.ok) throw new Error('audio');
-  const blob = await res.blob();
-  if (state.local.keepAudio) await idb.put('audio', blob, url).catch(() => {});
+  const sounds = await levelSounds(level), blob = sounds?.get(url);
+  if (!blob) throw new Error('audio');
+  if (state.local.keepAudio) await keep(level, sounds).catch(() => {});
   return blob;
 }
 export async function playWord(subject, detail, reading, quiet = false) {
   player?.pause();
+  const mine = ++turn;
   const pick = detail?.au?.length ? choose(detail.au, reading) : null;
   if (pick) {
     try {
-      const blob = await audioBlob(pick[0]);
+      const own = await idb.get('audio', pick[0]);
+      if (!own && quiet && navigator.connection?.type === 'cellular') throw new Error('audio'); // a level is several megabytes, so don't fetch one unasked on mobile data
+      const blob = own ?? await audioBlob(pick[0], subject.l);
+      if (mine !== turn) return; // another word was played while this one was loading
       const sound = player = new Audio(URL.createObjectURL(blob));
       sound.onended = sound.onpause = () => URL.revokeObjectURL(sound.src);
       await sound.play();
       return;
-    } catch { /* offline and not saved: fall through to the device's own voice */ }
+    } catch { if (mine !== turn) return; /* offline and not saved: fall through to the device's own voice */ }
   }
   const text = reading || subject.r.find(r => r[1])?.[0] || subject.c;
   const voice = globalThis.speechSynthesis?.getVoices().find(v => v.lang.startsWith('ja'));
@@ -46,31 +47,6 @@ export async function playWord(subject, detail, reading, quiet = false) {
   if (!quiet) toast('No sound saved for this word. It will play when you’re online.');
 }
 export const soundButton = (subject, detail, reading) => h('button.round', { type: 'button', 'aria-label': `Play ${reading}`, onmousedown: e => e.preventDefault(), onclick: () => playWord(subject, detail, reading) }, icon('sound'));
-
-/** Save sound for a range of levels. `onProgress(done, total, bytes)`; return false from it to stop. */
-export async function saveAudio(from, to, onProgress) {
-  const have = new Set(await idb.keys('audio')), urls = [];
-  for (const s of state.subjects.values()) {
-    if (s.t !== 'v' && s.t !== 'n' || s.l < from || s.l > to) continue;
-    const d = await idb.get('details', s.id);
-    const byReading = new Map();
-    for (const a of d?.au ?? []) { const k = a[1]; if (!byReading.has(k)) byReading.set(k, []); byReading.get(k).push(a); }
-    for (const list of byReading.values()) {
-      const wanted = state.local.voice === 'random' ? list : [list.find(a => a[2] === state.local.voice) ?? list[0]];
-      for (const a of wanted) if (!have.has(a[0])) urls.push(a[0]);
-    }
-  }
-  let i = 0, done = 0, bytes = 0, failed = 0, stop = false;
-  onProgress(0, urls.length, 0);
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    while (i < urls.length && !stop) {
-      const url = urls[i++];
-      try { const res = await fetchAudio(url); if (!res.ok) throw 0; const b = await res.blob(); await idb.put('audio', b, url); bytes += b.size; } catch { failed++; if (failed > 20) stop = true; }
-      if (onProgress(++done, urls.length, bytes) === false) stop = true;
-    }
-  }));
-  return { done: done - failed, failed, total: urls.length };
-}
 
 /* ---------- stroke order ---------- */
 export async function strokes(char) {

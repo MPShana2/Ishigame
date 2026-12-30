@@ -1,5 +1,5 @@
 // Keeps devices in step through one file in a private GitHub repository that you own.
-import { state, absorb, exportSave, exportSnapshot, loadSnapshot, onChange, idb } from './store.js';
+import { state, absorb, exportSave, exportSnapshot, loadSnapshot, onChange } from './store.js';
 import { encodeSave, decodeSave } from './merge.js';
 
 const FILE = 'progress.json';
@@ -8,9 +8,9 @@ const watchers = new Set();
 export const onStatus = fn => { watchers.add(fn); return () => watchers.delete(fn); };
 function set(kind, message = '') { status.kind = kind; status.message = message; if (kind === 'ok') status.at = Date.now(); for (const w of [...watchers]) w(status); }
 
-class SyncError extends Error { constructor(m, kind) { super(m); this.kind = kind; } }
+export class SyncError extends Error { constructor(m, kind) { super(m); this.kind = kind; } }
 
-async function api(gh, path, { method = 'GET', body, raw } = {}) {
+export async function api(gh, path, { method = 'GET', body, raw } = {}) {
   let res;
   try {
     res = await fetch(`https://api.github.com/repos/${encodeURIComponent(gh.owner)}/${encodeURIComponent(gh.repo)}${path}`, {
@@ -27,8 +27,7 @@ async function api(gh, path, { method = 'GET', body, raw } = {}) {
 }
 
 const toBase64 = text => { const b = new TextEncoder().encode(text); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
-const blobBase64 = async blob => { const b = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
-/** Stable 53-bit hash, so the same sound always gets the same filename. */
+/** The name version 1.5 gave a recording in the repo. Only needed to undo its links. */
 function hash53(str, seed = 0) {
   let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
   for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
@@ -37,7 +36,6 @@ function hash53(str, seed = 0) {
   return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
 }
 export const audioName = url => `${hash53(url)}.mp3`;
-export const audioUrl = name => `https://api.github.com/repos/${encodeURIComponent(state.gh.owner)}/${encodeURIComponent(state.gh.repo)}/contents/audio/${name}`;
 
 /** Checks the repo and token before they're saved. Refuses a public repo. */
 export async function testConnection(gh) {
@@ -72,47 +70,6 @@ async function writeFile(gh, name, text, message) {
     await new Promise(r => setTimeout(r, 400 * (attempt + 1) + Math.random() * 400));
   }
   throw new SyncError('Another device saved right now. Try again in a moment.', 'later');
-}
-
-/**
- * Upload every sound saved on this device to audio/ in the private repo, in a
- * single commit (Git Data API, so no per-file API call), then rewrite every
- * sound URL in the snapshot to point at its new home. onProgress(done, total).
- */
-export async function uploadAudio(onProgress) {
-  if (!state.gh) throw new SyncError('Connect a private repo first.', 'missing');
-  const keys = await idb.keys('audio');
-  if (!keys.length) return 0;
-  const gh = state.gh;
-  const ref = await api(gh, '/git/refs/heads/main'); if (!ref.ok) throw new SyncError('Could not find the main branch.', 'server');
-  const head = await (await ref.json()).object.sha;
-  const commit = await api(gh, `/git/commits/${head}`); if (!commit.ok) throw new SyncError('Could not read the latest commit.', 'server');
-  const baseTree = (await (await commit.json()).tree?.sha) ?? null;
-  const entries = [], done = [];
-  let i = 0;
-  await Promise.all(Array.from({ length: 6 }, async () => {
-    while (i < keys.length) {
-      const url = keys[i++], blob = await idb.get('audio', url);
-      if (!blob) continue;
-      const name = audioName(url);
-      const res = await api(gh, '/git/blobs', { method: 'POST', body: { content: await blobBase64(blob), encoding: 'base64' } });
-      if (!res.ok) throw new SyncError(`GitHub answered with error ${res.status}.`, 'server');
-      entries.push({ path: `audio/${name}`, mode: '100644', type: 'blob', sha: (await res.json()).sha });
-      done.push([url, name]); onProgress?.(done.length, keys.length);
-    }
-  }));
-  const tree = await api(gh, '/git/trees', { method: 'POST', body: { ...(baseTree && { base_tree: baseTree }), tree: entries } });
-  if (!tree.ok) throw new SyncError('Could not build the new tree.', 'server');
-  const made = await api(gh, '/git/commits', { method: 'POST', body: { message: 'Add audio files', tree: (await tree.json()).sha, parents: [head] } });
-  if (!made.ok) throw new SyncError('Could not make the commit.', 'server');
-  const moved = await api(gh, '/git/refs/heads/main', { method: 'PATCH', body: { sha: (await made.json()).sha, force: true } });
-  if (!moved.ok) throw new SyncError('Could not move main to the new commit.', 'server');
-  // Rewrite the sound URLs in the local snapshot, then publish it.
-  const byUrl = new Map(done), details = await idb.all('details');
-  for (const d of details) if (d?.au) for (const a of d.au) if (byUrl.has(a[0])) a[0] = audioUrl(byUrl.get(a[0]));
-  await idb.putMany('details', details);
-  await saveContent();
-  return done.length;
 }
 
 /** Put the frozen lessons in the private repo, so other devices load them from there. */

@@ -5,7 +5,7 @@ import { CLOSE_ACTIONS } from '../answers.js';
 import { decodeSave, encodeSave } from '../merge.js';
 import { makeCode } from '../code.js';
 import { githubForm } from './setup.js';
-import { saveAudio } from '../media.js';
+import { saveSounds, uploadSounds } from '../sounds.js';
 import { h, dialog, toast, plural, dateText, clock, VERSION } from '../ui.js';
 
 const toggle = (get, set) => (key, label, hint) => h('label.tick', h('input', { type: 'checkbox', checked: !!get()[key], onchange: e => set(key, e.target.checked) }), h('span', label, hint && h('span.quiet', hint)));
@@ -59,26 +59,36 @@ async function addDevice() {
 function audioGroup() {
   const top = Math.min(state.topLevel, store.granted());
   const num = (v, l) => h('input', { type: 'number', min: '1', max: String(top), value: String(v), 'aria-label': l, inputmode: 'numeric' });
-  const from = num(state.level, 'From level'), to = num(Math.min(top, state.level + 2), 'To level'), line = h('p.quiet', { 'aria-live': 'polite' }), b = h('button', { type: 'button' }, 'Save sound');
-  let stop = false, on = false;
-  b.onclick = async () => {
-    if (on) { stop = true; return; }
-    on = true; stop = false; b.textContent = 'Stop';
-    const r = await saveAudio(Number(from.value), Number(to.value), (n, t, bytes) => { line.textContent = t ? `${n} of ${t} recordings, ${(bytes / 1e6).toFixed(1)} MB` : 'Already saved.'; return !stop; });
-    on = false; b.textContent = 'Save sound';
-    if (r.total) line.textContent = `${plural(r.done, 'recording')} saved${r.failed ? `, ${r.failed} failed. Try again on a better connection` : ''}.`;
+  const from = num(state.level, 'From level'), to = num(Math.min(top, state.level + 2), 'To level');
+  /** A button that turns into Stop while its job runs, with a line of progress under it. */
+  const job = (label, work) => {
+    const line = h('p.quiet', { 'aria-live': 'polite' }), b = h('button', { type: 'button' }, label);
+    let on = false, stop = false;
+    b.onclick = async () => {
+      if (on) { stop = true; line.textContent = 'Stopping…'; return; }
+      on = true; stop = false; b.textContent = 'Stop'; line.textContent = 'Looking at what’s saved…';
+      try { line.textContent = await work(text => { if (!stop) line.textContent = text; return !stop; }); }
+      catch (x) { line.textContent = x.message; }
+      on = false; b.textContent = label;
+    };
+    return [b, line];
   };
+  const [save, saveLine] = job('Save sound', async say => {
+    const r = await saveSounds(Number(from.value), Number(to.value), (n, t, bytes) => say(`${n.toLocaleString()} of ${t.toLocaleString()} recordings, ${(bytes / 1e6).toFixed(1)} MB`));
+    return r.total ? `${plural(r.done, 'recording')} saved.${r.missing ? ` ${r.missing.toLocaleString()} more aren’t in your repo.` : ''}` : 'Already saved.';
+  });
+  const [upload, uploadLine] = job('Upload sounds to repo', async say => {
+    const r = await uploadSounds((n, t, level) => say(`Level ${level}. ${n} of ${plural(t, 'level')} done…`));
+    if (!r.total) return 'No recordings are saved on this device yet.';
+    if (r.stopped) return `Stopped with ${r.done} of ${plural(r.total, 'level')} done. Press the button again to carry on.`;
+    return `${r.uploaded ? 'Finished.' : 'Nothing new to upload.'} Your repo has all ${plural(r.have, 'recording')} from this device${r.have < r.known ? `, out of ${r.known.toLocaleString()} in your lessons` : ''}.`;
+  });
   return [LT('autoplay', 'Play words automatically', 'After a correct reading, and in lessons.'), LC('voice', 'Voice', [['random', 'Mix them'], ['f', 'Female'], ['m', 'Male']]),
-    LT('keepAudio', 'Keep recordings I’ve heard', 'So they also play offline.'),
-    h('fieldset', h('legend', 'Save sound for offline use'), h('div.range', h('span', 'Levels'), from, h('span', 'to'), to, b), line),
+    LT('keepAudio', 'Keep recordings I’ve heard', 'So they also play offline. The first word you play from a level brings that whole level from your repo.'),
+    h('fieldset', h('legend', 'Save sound for offline use'), h('div.range', h('span', 'Levels'), from, h('span', 'to'), to, save), saveLine),
     h('fieldset', h('legend', 'Upload sounds to the private repo'),
-      h('p.quiet', 'Moves every recording saved on this device into the repo, so other devices can fetch them from there instead. This can take a while for thousands of files — keep this open.'),
-      h('div.actions', h('button', { type: 'button', onclick: async e => {
-        const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Uploading…';
-        try { const n = await sync.uploadAudio((done, total) => { line.textContent = `${done.toLocaleString()} of ${total.toLocaleString()} uploaded…`; }); line.textContent = n ? `${n.toLocaleString()} recordings uploaded and links rewritten.` : 'No recordings saved on this device yet.'; }
-        catch (x) { line.textContent = x.message; }
-        btn.disabled = false; btn.textContent = 'Upload sounds to repo';
-      } }, 'Upload sounds to repo')))];
+      h('p.quiet', 'Puts the recordings saved on this device in your repo, one zip for each level, so your other devices can use them. Keep this open while it runs. You can stop and carry on later.'),
+      h('div.actions', upload), uploadLine)];
 }
 
 async function refresh(e) {

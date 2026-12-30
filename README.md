@@ -18,7 +18,7 @@ A personal kanji and vocabulary review app that installs from the browser on And
 1. On the phone or tablet, open the same address in Chrome and connect the same private repo. The lessons load from there.
 2. If you prefer, use **Settings > Sync between devices > Add another device** on the PC to get a setup code, then paste or scan it on the other device.
 3. In Chrome's menu choose **Add to Home screen > Install**.
-4. For sound without a connection, use **Settings > Sound > Save sound**.
+4. For sound, first use **Settings > Sound > Upload sounds to repo** on the device that has the recordings. Other devices then fetch a level the first time you play a word from it, or ahead of time with **Save sound**.
 
 ## Good to know
 
@@ -41,6 +41,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `js/merge.js`, `js/sync.js` | Combining devices and GitHub sync |
 | `js/store.js` | Storage on the device |
 | `js/session.js`, `js/views/` | Quizzes and screens |
+| `js/sounds.js` | Recordings in the private repo, one zip per level |
 | `js/keytest.js` | The keyboard test in Settings |
 
 ## Credits

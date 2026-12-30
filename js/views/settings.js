@@ -52,7 +52,7 @@ async function addDevice() {
     box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); // library output, no outside text in it
   } catch { box.remove(); }
   const r = await dialog('Add another device', h('div', h('p', 'Open Ishigame on the other device and paste this code at the first step. To move it to a phone, scan the square with the phone’s camera and copy the text.'), box,
-    h('p.warn', 'This code contains your WaniKani and GitHub tokens. Don’t share it or post a picture of it.')), [['', 'Done', '.plain'], ['copy', 'Copy code']]);
+    h('p.warn', 'This code contains your GitHub token. Don’t share it or post a picture of it.')), [['', 'Done', '.plain'], ['copy', 'Copy code']]);
   if (r === 'copy') { await navigator.clipboard.writeText(code); toast('Setup code copied'); }
 }
 
@@ -76,7 +76,7 @@ function audioGroup() {
 async function refresh(e) {
   const b = e.currentTarget, text = b.textContent;
   b.disabled = true;
-  try { const r = await store.downloadContent((n, t) => { b.textContent = `${n.toLocaleString()} of ${(t ?? n).toLocaleString()}`; }); toast(r.changed || r.removed ? `${plural(r.changed + r.removed, 'item')} updated` : 'Everything is up to date'); }
+  try { await sync.loadContent(); toast('Content reloaded from your private repo'); }
   catch (x) { toast(x.message, { ms: 7000 }); }
   b.disabled = false; b.textContent = text;
 }
@@ -112,7 +112,7 @@ async function restore(e) {
 }
 
 export function settingsView(install) {
-  const S = state.settings, u = state.wk;
+  const S = state.settings;
   return h('main.page.settings', h('h1', 'Settings'),
     install && h('section.install', h('p', 'Install Ishigame so it opens like any other app and works offline.'), h('button', { type: 'button', onclick: install }, 'Install app')),
     group('Typos and near misses',
@@ -139,10 +139,9 @@ export function settingsView(install) {
     group('Sound', audioGroup()),
     group('Look', LC('theme', 'Theme', [['auto', 'Match the device'], ['light', 'Light'], ['dark', 'Dark']]), LC('quizLook', 'Question background', [['calm', 'Calm'], ['colour', 'Full colour']], 'Calm keeps the item’s colour to one band, which is easier on the eyes over a long session.'), LC('kanjiFont', 'Kanji style', [['klee', 'Textbook'], ['system', 'This device’s own'], ['mincho', 'Printed'], ['random', 'A different one each question']]), LC('textSize', 'Text size', [[90, 'Small'], [100, 'Normal'], [112, 'Large'], [125, 'Very large']])),
     group('Sync between devices', syncGroup(), h('hr'), h('button', { type: 'button', onclick: addDevice }, 'Add another device')),
-    group('WaniKani content',
-      h('p', `${state.subjects.size.toLocaleString()} items${state.content?.at ? `, last refreshed ${dateText(state.content.at / 1000)}` : ''}. Your plan covers levels 1 to ${store.granted()}.`),
-      h('p.quiet', 'The app checks your plan about once a week when it’s online, and shows the levels it covers.'), h('button', { type: 'button', onclick: refresh }, 'Refresh content'),
-      h('form.inline', { onsubmit: async e => { e.preventDefault(); const i = e.target.elements.t, old = u.token; await store.saveMeta('wk', { ...state.wk, token: i.value.trim() }); try { await store.checkAccess(); i.value = ''; toast('Token replaced'); } catch (x) { await store.saveMeta('wk', { ...state.wk, token: old }); toast(x.message); } } }, h('input', { name: 't', type: 'text', placeholder: 'New WaniKani token', 'aria-label': 'New WaniKani token', autocomplete: 'off', required: true }), h('button.plain', { type: 'submit' }, 'Replace token'))),
+    group('Content',
+      h('p', `${state.subjects.size.toLocaleString()} items${state.content?.at ? `, loaded ${dateText(state.content.at / 1000)}` : ''}. Levels 1 to ${store.granted()}.`),
+      h('p.quiet', 'The lessons were downloaded once from WaniKani and are frozen in your private repo. No account or token is needed any more.'), h('button', { type: 'button', onclick: refresh }, 'Reload from private repo')),
     group('Breaks and reminders',
       state.head.vac ? h('button', { type: 'button', onclick: async () => { await store.setVacation(false); location.hash = '#/home'; } }, 'End break') : h('div', h('p', 'Going away? A break pauses every review timer until you’re back.'), h('button', { type: 'button', onclick: async () => { await store.setVacation(true); location.hash = '#/home'; } }, 'Start a break')),
       h('label.tick', h('input', { type: 'checkbox', checked: state.local.remind, onchange: e => remind(e.target.checked, e) }), h('span', 'Remind me when reviews are waiting', h('span.quiet', 'The browser decides when it can check, often only once or twice a day.')))),
@@ -151,7 +150,7 @@ export function settingsView(install) {
       h('hr'), h('div.actions', h('button.danger', { type: 'button', onclick: restart }, 'Start over'), h('button.danger', { type: 'button', onclick: async () => { if (await dialog('Remove everything from this device?', h('p', state.gh ? 'Your progress stays in your GitHub repo.' : 'You aren’t syncing, so download a backup first if you want to keep your progress.'), [['', 'Cancel', '.plain'], ['ok', 'Remove', '.danger']]) === 'ok') { await store.eraseDevice(); location.replace('./'); } } }, 'Remove from this device'))),
     group('About and credits',
       h('p', `Version ${VERSION}`), state.update && h('button', { type: 'button', onclick: state.update }, 'Update to the new version'),
-      h('p', 'Lessons and recordings are WaniKani’s, by Tofugu, downloaded with your own account for your own study. Ishigame isn’t made or endorsed by them.'),
+      h('p', 'Lessons and recordings are WaniKani’s, by Tofugu, downloaded once with your own account for your own study. Ishigame isn’t made or endorsed by them.'),
       h('p', 'Typo rules and many of the options follow Smouldering Durtles (github.com/jerryhcooke/smouldering_durtles), based on Flaming Durtles by Ernst Jan Plugge (Apache License 2.0).'),
       h('p', 'Stroke order: KanjiVG by Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Kanji data: KANJIDIC by EDRDG. Kana typing: WanaKana. Fonts: Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans (SIL Open Font License).')));
 }

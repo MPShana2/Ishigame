@@ -64,7 +64,8 @@ const emit = what => { for (const fn of [...listeners]) fn(what); };
 
 export const now = () => Math.floor(Date.now() / 1000);
 export const sysOf = s => state.systems[s.y] ?? state.systems[1] ?? srs.DEFAULT_SYSTEMS[1];
-export const granted = () => state.wk?.granted ?? 3;
+// Once a snapshot is loaded, its highest level is the limit; before that, use the WaniKani plan.
+export const granted = () => state.content?.granted ?? state.wk?.granted ?? 3;
 
 const META = ['head', 'settings', 'local', 'wk', 'gh', 'content', 'systems', 'session', 'lessonSession', 'device'];
 export async function load() {
@@ -398,6 +399,26 @@ export async function downloadContent(onProgress, full = false) {
   return { changed: keep.length, removed: drop.length, missing, user };
 }
 export const detail = id => idb.get('details', id);
+
+/** A frozen copy of everything downloaded from WaniKani, kept in the private progress repo instead of the public app. */
+export async function exportSnapshot() {
+  return { v: 1, systems: state.systems, subjects: await idb.all('subjects'), details: await idb.all('details') };
+}
+/** Put a snapshot back on this device, exactly as it was downloaded. */
+export async function loadSnapshot(snap) {
+  if (!snap || snap.v !== 1 || !Array.isArray(snap.subjects) || !Array.isArray(snap.details)) throw new Error('That content file is not an Ishigame snapshot.');
+  await idb.putMany('subjects', snap.subjects);
+  await idb.putMany('details', snap.details);
+  if (snap.systems && Object.keys(snap.systems).length) await saveMeta('systems', snap.systems);
+  setSubjects(await idb.all('subjects'));
+  await saveMeta('content', { snapshot: true, granted: Math.max(1, ...snap.subjects.map(s => s.l)), count: state.subjects.size, at: Date.now() });
+  recomputeLevel();
+  touch();
+  if (state.head.epoch) { const ids = unlockNow(); await idb.putMany('items', ids.map(row)); }
+  tell('content');
+  emit('content');
+  return true;
+}
 
 /** Before joining a repo that holds different progress: drop this device's, or make it the one everyone follows. */
 export async function forgetProgress() { state.head.epoch = 0; await replaceSave({ ...emptySave(), notes: Object.fromEntries(state.notes) }, 'remote'); }

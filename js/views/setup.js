@@ -2,7 +2,6 @@ import * as store from '../store.js';
 import { state } from '../store.js';
 import * as wk from '../wk.js';
 import * as sync from '../sync.js';
-import { readCode } from '../code.js';
 import { h, plural } from '../ui.js';
 
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
@@ -39,42 +38,66 @@ export function setupView(done) {
   const root = h('main.page.setup');
   const show = (...kids) => { root.replaceChildren(h('p.wordmark', h('span', { lang: 'ja', 'aria-hidden': 'true' }, '石亀'), 'Ishigame'), ...kids.flat().filter(Boolean)); scrollTo(0, 0); };
 
+  // First screen on every device: connect the private repo. If a snapshot is
+  // already there, load it and never ask for WaniKani again. If not, this is
+  // the first device, so go on to the one-time WaniKani download.
+  function connectStep(after = () => tokenStep()) {
+    show(h('h1', 'Connect your private repo'),
+      h('p', 'Your lessons and progress live in a private GitHub repo, so nothing WaniKani is ever in the public app.'),
+      githubForm(async hasSave => {
+        let hasContent = false;
+        try { hasContent = await sync.loadContent(); }
+        catch (x) { throw new Error(x.message); }
+        if (hasContent) {
+          if (hasSave) { await sync.syncNow(); if (sync.status.kind !== 'ok') throw new Error(sync.status.message); }
+          if (state.head.epoch) return done(0);
+          return freshStartStep();
+        }
+        return after();
+      }));
+  }
+
   function tokenStep(problem) {
-    const input = h('input', { type: 'text', name: 'token', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true, placeholder: 'Token or setup code' });
+    const input = h('input', { type: 'text', name: 'token', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true, placeholder: 'WaniKani token' });
     const err = h('p.error', { role: 'alert' }, problem ?? ''), button = h('button', { type: 'submit' }, 'Continue');
-    show(h('h1', 'Your WaniKani levels, on your own schedule'),
-      h('p', 'Ishigame downloads the lessons your WaniKani plan covers, keeps them on this device and runs reviews by itself, online or off.'),
+    show(h('h1', 'One-time WaniKani download'),
+      h('p', 'Enter your WaniKani token once, on this device only. Ishigame downloads every level your account covers, stores a frozen copy in your private repo, then forgets the token.'),
       h('form.form', { onsubmit: async e => {
         e.preventDefault(); err.textContent = ''; button.disabled = true; button.textContent = 'Checking…';
-        const code = readCode(input.value), token = code?.wk ?? input.value.trim();
         try {
-          const user = await wk.fetchUser(token);
-          await store.saveMeta('wk', { token, ...user });
-          if (code?.gh) { await sync.testConnection(code.gh); await store.saveMeta('gh', code.gh); await sync.syncNow(); if (sync.status.kind !== 'ok') throw new Error(sync.status.message); return next(); }
-          return syncStep();
+          const user = await wk.fetchUser(input.value.trim());
+          await store.saveMeta('wk', { token: input.value.trim(), ...user });
+          if (state.gh) return startStep();
+          return connectStep(() => startStep());
         } catch (x) { err.textContent = x.message; button.disabled = false; button.textContent = 'Continue'; }
       } },
       h('label.field', 'WaniKani token', input, h('span.quiet', link('https://www.wanikani.com/settings/personal_access_tokens', 'Make a token on WaniKani'), '. The default read-only kind is right: leave the permission boxes unticked.')),
-      h('p.quiet', 'Already set up on another device? Open Settings there, choose “Add another device” and paste its setup code here instead.'), err, button));
+      err, button));
   }
 
-  function syncStep() {
-    show(h('h1', 'Keep your devices in step'), h('p', `Hello, ${state.wk.username}. Your progress can sync through a private GitHub repo that only you can see.`),
-      githubForm(async hasSave => { if (hasSave) { await sync.syncNow(); if (sync.status.kind !== 'ok') throw new Error(sync.status.message); } next(); }),
-      h('p', h('button.link', { type: 'button', onclick: startStep }, 'Skip for now. You can connect later in Settings')));
-  }
-  const next = () => (state.head.epoch ? download(null) : startStep());
-
+  // Choose a start, using the WaniKani plan while a token is still present.
   function startStep() {
     if (state.head.epoch) return download(null);
-    const max = state.wk.granted, level = h('input', { type: 'number', name: 'level', min: '1', max: String(max), value: '1', inputmode: 'numeric' });
+    const max = state.wk?.granted ?? state.topLevel, level = h('input', { type: 'number', name: 'level', min: '1', max: String(max), value: '1', inputmode: 'numeric' });
+    const kids = [];
+    if (state.wk) kids.push(
+      h('label.option', h('input', { type: 'radio', name: 'how', value: 'import', checked: true }), h('span', h('b', 'From my WaniKani progress'), h('span', `Level ${state.wk.level}, with every stage, due time, note and synonym copied once. After that the two run separately.`))));
+    kids.push(h('label.option', h('input', { type: 'radio', name: 'how', value: 'fresh', ...(state.wk ? {} : { checked: true }) }), h('span', h('b', 'Fresh'), h('span', 'Start at level ', level, '. Lower levels are marked as already known.'))));
     const f = h('form.form', { onsubmit: e => { e.preventDefault(); const how = new FormData(f).get('how'); download(how, Math.max(1, Math.min(max, Number(level.value) || 1))); } },
-      h('fieldset', h('legend.hidden', 'Starting point'),
-        h('label.option', h('input', { type: 'radio', name: 'how', value: 'import', checked: true }), h('span', h('b', 'From my WaniKani progress'), h('span', `Level ${state.wk.level}, with every stage, due time, note and synonym copied once. After that the two run separately.`))),
-        h('label.option', h('input', { type: 'radio', name: 'how', value: 'fresh' }), h('span', h('b', 'Fresh'), h('span', 'Start at level ', level, '. Lower levels are marked as already known.')))),
+      h('fieldset', h('legend.hidden', 'Starting point'), ...kids),
       h('button', { type: 'submit' }, 'Download and start'));
     level.addEventListener('focus', () => { f.elements.how.value = 'fresh'; });
     show(h('h1', 'Where do you want to start?'), f);
+  }
+
+  // Content is already on this device (from a snapshot), so only a fresh start is possible.
+  function freshStartStep() {
+    const max = state.topLevel, level = h('input', { type: 'number', name: 'level', min: '1', max: String(max), value: '1', inputmode: 'numeric' });
+    const f = h('form.form', { onsubmit: e => { e.preventDefault(); download('fresh', Math.max(1, Math.min(max, Number(level.value) || 1))); } },
+      h('fieldset', h('legend.hidden', 'Starting point'),
+        h('label.option', h('input', { type: 'radio', name: 'how', value: 'fresh', checked: true }), h('span', h('b', 'Fresh'), h('span', 'Start at level ', level, '. Lower levels are marked as already known.')))),
+      h('button', { type: 'submit' }, 'Start'));
+    show(h('h1', 'Where do you want to start?'), h('p', 'Your lessons are already here, from your private repo. No WaniKani account is needed.'), f);
   }
 
   async function download(how, level) {
@@ -83,9 +106,18 @@ export function setupView(done) {
     const step = what => (n, t) => { line.textContent = `${what}: ${n.toLocaleString()} of ${(t ?? n).toLocaleString()}`; bar.style.width = `${t ? 100 * n / t : 100}%`; };
     try {
       navigator.storage?.persist?.();
-      const { missing } = await store.downloadContent(step('Lessons'), true);
-      if (how === 'import') await store.startFromWaniKani(state.wk.level, await wk.fetchProgress(state.wk.token, step('Your progress')));
-      else if (how === 'fresh') await store.startFresh(level);
+      let missing = 0;
+      if (state.wk) {
+        const r = await store.downloadContent(step('Lessons'), true);
+        missing = r.missing;
+        if (how === 'import') await store.startFromWaniKani(state.wk.level, await wk.fetchProgress(state.wk.token, step('Your progress')));
+        else if (how === 'fresh') await store.startFresh(level);
+        // Freeze it in the private repo, then drop the token for good.
+        if (state.gh) await sync.saveContent().catch(() => {});
+        await store.saveMeta('wk', null);
+      } else if (how === 'fresh') {
+        await store.startFresh(level);
+      }
       done(missing);
     } catch (x) {
       err.append(x.message ?? 'Something went wrong.', ' ', h('button', { type: 'button', onclick: () => download(how, level) }, 'Try again'));
@@ -93,6 +125,8 @@ export function setupView(done) {
     }
   }
 
-  if (state.wk && state.gh && !state.content) next(); else if (state.wk && !state.content) syncStep(); else tokenStep();
+  if (state.content) freshStartStep();
+  else if (state.wk) state.gh ? download(null) : connectStep(() => download(null));
+  else connectStep();
   return root;
 }

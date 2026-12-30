@@ -105,11 +105,6 @@ function badge() { const n = state.content ? store.dueReviews().length : 0; if (
 function boot() {
   badge();
   if (!syncing) { syncing = true; sync.startSync(); }
-  // Look at the plan now and then, so the levels shown stay the ones it covers.
-  if (state.wk?.token && navigator.onLine && Date.now() - (state.wk.checkedAt ?? 0) > 7 * 864e5) {
-    const before = store.granted();
-    store.checkAccess().then(u => { if (u.granted !== before) { toast(u.granted < before ? `Your WaniKani plan now covers levels 1 to ${u.granted}. Your progress is kept.` : 'Your WaniKani plan covers more levels. Use “Refresh content” in Settings to get them.', { ms: 9000 }); if (onHome()) render(); } }, () => {});
-  }
 }
 
 async function install() { installEvent?.prompt(); await installEvent?.userChoice; installEvent = null; render(); }

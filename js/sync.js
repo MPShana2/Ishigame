@@ -1,5 +1,5 @@
 // Keeps devices in step through one file in a private GitHub repository that you own.
-import { state, absorb, exportSave, onChange } from './store.js';
+import { state, absorb, exportSave, exportSnapshot, loadSnapshot, onChange } from './store.js';
 import { encodeSave, decodeSave } from './merge.js';
 
 const FILE = 'progress.json';
@@ -40,8 +40,8 @@ export async function testConnection(gh) {
   return { hasSave: !!save, epoch: save?.epoch ?? 0, started: save ? Object.values(save.items).filter(i => i.st).length : 0 };
 }
 
-async function read(gh) {
-  const res = await api(gh, `/contents/${FILE}`);
+async function readFile(gh, name) {
+  const res = await api(gh, `/contents/${encodeURIComponent(name)}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new SyncError(`GitHub answered with error ${res.status}.`, 'server');
   const meta = await res.json();
@@ -49,6 +49,33 @@ async function read(gh) {
   const blob = await api(gh, `/git/blobs/${meta.sha}`, { raw: true });
   if (!blob.ok) throw new SyncError(`GitHub answered with error ${blob.status}.`, 'server');
   return { sha: meta.sha, text: await blob.text() };
+}
+const read = gh => readFile(gh, FILE);
+
+async function writeFile(gh, name, text, message) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await readFile(gh, name);
+    const res = await api(gh, `/contents/${encodeURIComponent(name)}`, { method: 'PUT', body: { message, content: toBase64(text), ...(existing && { sha: existing.sha }) } });
+    if (res.ok) return;
+    if (res.status !== 409 && res.status !== 422) throw new SyncError(`GitHub answered with error ${res.status}.`, 'server');
+    await new Promise(r => setTimeout(r, 400 * (attempt + 1) + Math.random() * 400));
+  }
+  throw new SyncError('Another device saved right now. Try again in a moment.', 'later');
+}
+
+/** Put the frozen WaniKani snapshot in the private repo, so other devices never need WaniKani. */
+export async function saveContent() {
+  if (!state.gh) return false;
+  await writeFile(state.gh, 'content.json', JSON.stringify(await exportSnapshot()), 'Update Ishigame content');
+  return true;
+}
+/** Load the frozen snapshot from the private repo, if one has been made. */
+export async function loadContent() {
+  if (!state.gh) return false;
+  const found = await readFile(state.gh, 'content.json');
+  if (!found) return false;
+  await loadSnapshot(JSON.parse(found.text));
+  return true;
 }
 
 let running = null, again = false, timer = 0;
@@ -61,11 +88,8 @@ async function once() {
     if (!state.head.epoch) return; // nothing started here yet, so nothing to upload
     const text = encodeSave(exportSave());
     if (remote && remote.text === text) return;
-    const res = await api(gh, `/contents/${FILE}`, { method: 'PUT', body: { message: 'Update progress', content: toBase64(text), ...(remote && { sha: remote.sha }) } });
-    if (res.ok) return;
-    if (res.status !== 409 && res.status !== 422) throw new SyncError(`GitHub answered with error ${res.status}.`, 'server');
-    // Another device saved in between: read again, merge again.
-    await new Promise(r => setTimeout(r, 400 * (attempt + 1) + Math.random() * 400));
+    await writeFile(gh, FILE, text, 'Update progress');
+    return;
   }
   throw new SyncError('Another device is syncing right now. This one will try again soon.', 'later');
 }

@@ -100,24 +100,24 @@ function pickAudio(list) {
   return [...best.values()].map(a => [a.url, a.metadata.pronunciation, a.metadata.gender === 'male' ? 'm' : 'f']);
 }
 
-/** @param since ISO time: only fetch what changed after it */
-export async function fetchSubjects(token, since, onProgress) {
-  const q = since ? `?updated_after=${encodeURIComponent(since)}` : '';
+/** @param since ISO time: only fetch what changed after it. `ids`: only fetch these. */
+export async function fetchSubjects(token, { since, ids } = {}, onProgress) {
+  const q = ids ? `?ids=${ids.join(',')}` : since ? `?updated_after=${encodeURIComponent(since)}` : '';
   const { all, updated } = await collect('subjects' + q, token, onProgress);
   const items = all.map(convertSubject);
   const withImages = items.filter(i => i.image && !i.hidden);
-  let next = 0, missing = 0;
+  let next = 0;
   await Promise.all(Array.from({ length: 5 }, async () => {
     while (next < withImages.length) {
       const item = withImages[next++];
       try {
         const res = await fetch(item.image);
         const text = res.ok ? await res.text() : '';
-        if (text.includes('<svg')) item.subject.svg = text; else missing++;
-      } catch { missing++; }
+        if (text.includes('<svg')) item.subject.svg = text;
+      } catch { /* tried again on the next refresh */ }
     }
   }));
-  return { items, updated, missing };
+  return { items, updated };
 }
 
 /** Your existing WaniKani progress, converted to this app's records. */
@@ -128,7 +128,7 @@ export async function fetchProgress(token, onProgress) {
   for (const { data: d } of assignments) {
     if (d.hidden || !d.unlocked_at) continue;
     items[d.subject_id] = { s: d.srs_stage, a: d.srs_stage >= 1 && d.srs_stage < 9 ? sec(d.available_at) || now : 0, // no time is sent while on a WaniKani break
-      un: sec(d.unlocked_at), st: sec(d.started_at), pa: sec(d.passed_at), bu: d.srs_stage >= 9 ? sec(d.burned_at) || now : 0, mc: 0, mw: 0, rc: 0, rw: 0, ms: 0, rs: 0, u: now };
+      un: sec(d.unlocked_at), st: sec(d.started_at), pa: sec(d.passed_at), bu: d.srs_stage >= 9 ? sec(d.burned_at) || now : 0, mc: 0, mw: 0, rc: 0, rw: 0, ms: 0, rs: 0, u: now, z: 0 };
   }
   const { all: stats } = await collect('review_statistics', token);
   for (const { data: d } of stats) {

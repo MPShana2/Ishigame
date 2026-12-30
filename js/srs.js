@@ -19,7 +19,7 @@ export const DEFAULT_SYSTEMS = {
 
 /** Progress for one item. Times are unix seconds, 0 means "not yet". */
 export function newRecord(now) {
-  return { s: 0, a: 0, un: now, st: 0, pa: 0, bu: 0, mc: 0, mw: 0, rc: 0, rw: 0, ms: 0, rs: 0, u: now };
+  return { s: 0, a: 0, un: now, st: 0, pa: 0, bu: 0, mc: 0, mw: 0, rc: 0, rw: 0, ms: 0, rs: 0, u: now, z: 0 };
 }
 
 /** Stage after a review with `wrong` incorrect answers in total. */
@@ -35,26 +35,30 @@ export function availableAt(stage, now, sys = DEFAULT_SYSTEMS[1]) {
   return Math.floor((now + sys.iv[stage]) / HOUR) * HOUR;
 }
 
+/** A change is always dated after the one before it, even when two devices' clocks disagree a little. */
+export const after = (rec, now) => Math.max(now, (rec?.u ?? 0) + 1);
+
 export function finishLesson(rec, now, sys) {
-  return { ...rec, s: 1, st: rec.st || now, a: availableAt(1, now, sys), u: now };
+  const u = after(rec, now);
+  return { ...rec, s: 1, st: rec.st || u, a: availableAt(1, now, sys), u };
 }
 
 export function finishReview(rec, wrongMeaning, wrongReading, hasReading, now, sys = DEFAULT_SYSTEMS[1]) {
   const s = nextStage(rec.s, wrongMeaning + wrongReading, sys);
-  const out = { ...rec, s, a: availableAt(s, now, sys), u: now };
+  const u = after(rec, now), out = { ...rec, s, a: availableAt(s, now, sys), u };
   out.mc += 1; out.mw += wrongMeaning; out.ms = wrongMeaning ? 1 : rec.ms + 1;
   if (hasReading) { out.rc += 1; out.rw += wrongReading; out.rs = wrongReading ? 1 : rec.rs + 1; }
-  if (s >= sys.pass && !out.pa) out.pa = now;
-  if (s >= sys.burn) out.bu = now;
+  if (s >= sys.pass && !out.pa) out.pa = u;
+  if (s >= sys.burn) out.bu = u;
   return out;
 }
 
 /** Put an item at a chosen stage by hand (burn, bring back, fix a mistake). */
 export function setStage(rec, stage, now, sys = DEFAULT_SYSTEMS[1]) {
-  const out = { ...rec, s: stage, a: availableAt(stage, now, sys), u: now };
-  if (stage > 0 && !out.st) out.st = now;
-  if (stage >= sys.pass && !out.pa) out.pa = now;
-  out.bu = stage >= sys.burn ? now : 0;
+  const u = after(rec, now), out = { ...rec, s: stage, a: availableAt(stage, now, sys), u };
+  if (stage > 0 && !out.st) out.st = u;
+  if (stage >= sys.pass && !out.pa) out.pa = u;
+  out.bu = stage >= sys.burn ? u : 0;
   return out;
 }
 

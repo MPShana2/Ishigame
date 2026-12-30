@@ -5,17 +5,28 @@
 export const SAVE_VERSION = 1;
 export const emptySave = () => ({ v: SAVE_VERSION, epoch: 0, base: 1, items: {}, notes: {}, settings: { values: {}, u: 0 }, vac: 0, vacU: 0, days: {} });
 
-const FIELDS = ['s', 'a', 'un', 'st', 'pa', 'bu', 'mc', 'mw', 'rc', 'rw', 'ms', 'rs', 'u'];
+const FIELDS = ['s', 'a', 'un', 'st', 'pa', 'bu', 'mc', 'mw', 'rc', 'rw', 'ms', 'rs', 'u', 'z'];
+const text = v => JSON.stringify(v, v && Object.keys(v).sort());
+/** True when b should win over a. A dead heat is settled the same way on every device, so they always end up agreeing. */
+const newer = (a, b) => b.u > a.u || (b.u === a.u && text(b) > text(a));
 const earliest = (a, b) => (a && b ? Math.min(a, b) : a || b);
 
-/** The newest change wins, except that a started item always beats one that hasn't been started. */
+/**
+ * The newest change wins, except that a started item always beats one that hasn't been started.
+ * `z` marks an undo: it holds the time of the answer that was taken back, so anything that answer caused is ignored.
+ */
 export function mergeRecord(a, b) {
   if (!a) return b;
   if (!b) return a;
+  if (a.z || b.z) {
+    const undone = (x, y) => (y.z && y.z !== x.z && y.u >= x.u ? { ...x, pa: x.pa === y.z ? 0 : x.pa, bu: x.bu === y.z ? 0 : x.bu, st: x.st === y.z ? 0 : x.st } : x);
+    [a, b] = [undone(a, b), undone(b, a)];
+    if (!a.st && !b.st) return newer(a, b) ? b : a;
+  }
   const startedA = a.st > 0, startedB = b.st > 0;
   let win = a, lose = b;
   if (startedA !== startedB) { if (startedB) [win, lose] = [b, a]; }
-  else if (b.u > a.u || (b.u === a.u && b.s > a.s)) [win, lose] = [b, a];
+  else if (b.u > a.u || (b.u === a.u && (b.s > a.s || (b.s === a.s && newer(a, b))))) [win, lose] = [b, a];
   return {
     ...win,
     un: earliest(win.un, lose.un), st: earliest(win.st, lose.st), pa: earliest(win.pa, lose.pa),
@@ -31,10 +42,11 @@ export function mergeSaves(a, b) {
   for (const id of new Set([...Object.keys(a.items), ...Object.keys(b.items)])) out.items[id] = mergeRecord(a.items[id], b.items[id]);
   for (const id of new Set([...Object.keys(a.notes), ...Object.keys(b.notes)])) {
     const x = a.notes[id], y = b.notes[id];
-    out.notes[id] = !x ? y : !y ? x : (y.u > x.u ? y : x);
+    out.notes[id] = !x ? y : !y ? x : (newer(x, y) ? y : x);
   }
-  out.settings = b.settings.u > a.settings.u ? b.settings : a.settings;
-  [out.vac, out.vacU] = b.vacU > a.vacU ? [b.vac, b.vacU] : [a.vac, a.vacU];
+  const same = a.settings.u === b.settings.u;
+  out.settings = (same ? text(b.settings.values) > text(a.settings.values) : b.settings.u > a.settings.u) ? b.settings : a.settings;
+  [out.vac, out.vacU] = b.vacU > a.vacU || (b.vacU === a.vacU && b.vac > a.vac) ? [b.vac, b.vacU] : [a.vac, a.vacU];
   for (const src of [a, b]) for (const [dev, days] of Object.entries(src.days)) {
     const t = out.days[dev] ??= {};
     for (const [day, n] of Object.entries(days)) t[day] = t[day] ? t[day].map((v, i) => Math.max(v, n[i])) : n;

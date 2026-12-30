@@ -49,7 +49,7 @@ function batchView(ids, waiting) {
     if (at < items.length - 1) return show(at + 1);
     const session = Session.start('lesson', ids);
     await session.persist();
-    location.hash = '#/quiz';
+    location.hash = '#/quiz/lesson';
   }
   const keys = e => {
     if (['INPUT', 'TEXTAREA', 'BUTTON', 'A', 'SUMMARY'].includes(document.activeElement?.tagName) && e.key === 'Enter') return;

@@ -38,20 +38,22 @@ function randomFont() {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
 
-function startQuiz(session) { practice = session; if (location.hash === '#/quiz') render(); else location.hash = '#/quiz'; }
+function startQuiz(session) { practice = session; if (location.hash === '#/quiz/practice') render(); else location.hash = '#/quiz/practice'; }
 
 async function route() {
   const [path, qs = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name = '', arg] = path.split('/'), query = new URLSearchParams(qs);
   switch (name) {
     case 'reviews': {
-      const ids = store.orderedReviews();
-      if (!ids.length && !state.session) { history.replaceState(null, '', '#/home'); return homeView(); }
-      if (!state.session) await Session.start('review', ids).persist();
-      practice = null; history.replaceState(null, '', '#/quiz');
-      return quiz();
+      if (!Session.tidy('review')) {
+        const ids = store.orderedReviews();
+        if (!ids.length) { history.replaceState(null, '', '#/home'); return homeView(); }
+        await Session.start('review', ids).persist();
+      }
+      history.replaceState(null, '', '#/quiz');
+      return quiz('review');
     }
-    case 'quiz': return quiz();
+    case 'quiz': return quiz(arg ?? 'review');
     case 'lessons': return lessonsView(query);
     case 'item': return itemView(arg);
     case 'level': return levelView(arg);
@@ -62,14 +64,14 @@ async function route() {
     default: return homeView();
   }
 }
-function quiz() {
-  const session = practice ?? Session.resume();
+function quiz(type) {
+  const session = type === 'practice' ? practice : Session.resume(type);
   practice = null;
   if (!session || session.finished) { history.replaceState(null, '', '#/home'); return homeView(); }
   document.body.classList.add('in-quiz');
   randomFont();
   const advance = session.next.bind(session);
-  session.next = async () => { await advance(); randomFont(); };
+  session.next = async keepUndo => { await advance(keepUndo); randomFont(); };
   return quizView(session, () => { location.hash = session.type === 'practice' ? '#/practice' : '#/home'; });
 }
 
@@ -112,18 +114,35 @@ function boot() {
 async function install() { installEvent?.prompt(); await installEvent?.userChoice; installEvent = null; render(); }
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; });
 
+/** Redraw Home with new numbers, without moving the page or closing what's open. */
+function refreshHome() {
+  if (!ready || !onHome() || document.querySelector('dialog')) return;
+  const y = scrollY, open = !!screen.querySelector('.forecast details[open]');
+  screen.replaceChildren(homeView());
+  const list = screen.querySelector('.forecast details');
+  if (list) list.open = open;
+  scrollTo(0, y);
+  drawn = Date.now();
+}
+
 store.onChange(what => {
-  if (what === 'local') applyLook();
-  if (what !== 'local' && what !== 'settings') { badge(); if (onHome()) render(); }
+  if (what === 'local' || what === 'disk') applyLook();
+  if (what !== 'local' && what !== 'settings') { badge(); refreshHome(); }
 });
-setInterval(() => { if (document.visibilityState === 'visible' && onHome() && Date.now() - drawn > 55000 && !document.querySelector('dialog')) render(); badge(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && onHome()) render(); });
+setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - drawn > 55000) refreshHome(); badge(); }, 60000);
+let looked = Date.now();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  refreshHome();
+  // An app left open for days still hears about new versions.
+  if (Date.now() - looked > 36e5) { looked = Date.now(); navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); }
+});
 addEventListener('hashchange', render);
 
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(reg => {
-    const offer = w => w && had && toast('A new version is ready.', { ms: 0, action: ['Reload', () => w.postMessage('activate')] });
+    const offer = w => { if (w && had) { state.update = () => w.postMessage('activate'); toast('A new version is ready.', { ms: 0, action: ['Reload', state.update] }); } };
     offer(reg.waiting);
     reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
   }).catch(() => {});

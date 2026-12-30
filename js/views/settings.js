@@ -6,7 +6,7 @@ import { decodeSave, encodeSave } from '../merge.js';
 import { makeCode } from '../code.js';
 import { githubForm } from './setup.js';
 import { saveAudio } from '../media.js';
-import { h, dialog, toast, plural, dateText, clock } from '../ui.js';
+import { h, dialog, toast, plural, dateText, clock, VERSION } from '../ui.js';
 
 const toggle = (get, set) => (key, label, hint) => h('label.tick', h('input', { type: 'checkbox', checked: !!get()[key], onchange: e => set(key, e.target.checked) }), h('span', label, hint && h('span.quiet', hint)));
 const choice = (get, set) => (key, label, options, hint) => h('label.field', label, h('select', { onchange: e => { const v = options.find(o => String(o[0]) === e.target.value)[0]; set(key, v); } }, options.map(([v, t]) => h('option', { value: String(v), selected: get()[key] === v }, t))), hint && h('span.quiet', hint));
@@ -146,7 +146,8 @@ export function settingsView(install) {
     group('Backup and reset',
       h('div.actions', h('button', { type: 'button', onclick: () => saveFile(`ishigame-${store.today()}.json`, encodeSave(store.exportSave())) }, 'Download a backup'), h('label.button.plain', 'Restore a backup', h('input.hidden', { type: 'file', accept: '.json,application/json', onchange: restore }))),
       h('hr'), h('div.actions', h('button.danger', { type: 'button', onclick: restart }, 'Start over'), h('button.danger', { type: 'button', onclick: async () => { if (await dialog('Remove everything from this device?', h('p', state.gh ? 'Your progress stays in your GitHub repo.' : 'You aren’t syncing, so download a backup first if you want to keep your progress.'), [['', 'Cancel', '.plain'], ['ok', 'Remove', '.danger']]) === 'ok') { await store.eraseDevice(); location.replace('./'); } } }, 'Remove from this device'))),
-    group('Credits',
+    group('About and credits',
+      h('p', `Version ${VERSION}`), state.update && h('button', { type: 'button', onclick: state.update }, 'Update to the new version'),
       h('p', 'Lessons and recordings are WaniKani’s, by Tofugu, downloaded with your own account for your own study. Ishigame isn’t made or endorsed by them.'),
       h('p', 'Typo rules and many of the options follow Smouldering Durtles (github.com/jerryhcooke/smouldering_durtles), based on Flaming Durtles by Ernst Jan Plugge (Apache License 2.0).'),
       h('p', 'Stroke order: KanjiVG by Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Kanji data: KANJIDIC by EDRDG. Kana typing: WanaKana. Fonts: Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans (SIL Open Font License).')));

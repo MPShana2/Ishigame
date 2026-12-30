@@ -3,6 +3,7 @@ import { state } from '../store.js';
 import { GROUPS, kanjiNeeded } from '../srs.js';
 import { h, icon, sheet, until, clock, plural, cell } from '../ui.js';
 import * as sync from '../sync.js';
+import { Session } from '../session.js';
 
 function syncChip() {
   const b = h('button.sync', { type: 'button', onclick: () => (state.gh ? sync.syncNow() : (location.hash = '#/settings')) });
@@ -39,16 +40,17 @@ export function homeView() {
   const passed = l => l.filter(s => state.recs.get(s.id)?.pa).length;
   const need = kanjiNeeded(lv.k.length), got = passed(lv.k), counts = store.stageCounts();
   const [tl, tr, tc] = store.todayTotals(), trouble = store.troubleItems();
-  const s = state.session;
+  const review = Session.tidy('review'), quiz = Session.tidy('lesson'), left = d => d.queue.length + d.active.length;
   const paused = state.head.vac;
 
   return h('main.page.home',
     h('header.top', h('p.wordmark', h('span', { lang: 'ja', 'aria-hidden': 'true' }, '石亀'), 'Ishigame'), syncChip()),
     h('div.col', paused ? h('section.break', h('p', 'You’re on a break. Every timer is paused.'), h('button', { type: 'button', onclick: () => store.setVacation(false) }, 'End break')) :
     h('section.start',
-      s ? h('a.go-reviews', { href: '#/quiz' }, h('b', s.total - s.done.length), h('span', `left in your ${s.type === 'lesson' ? 'lesson quiz' : 'review session'}`), h('em', 'Carry on')) :
+      review ? h('a.go-reviews', { href: '#/quiz' }, h('b', left(review)), h('span', 'left in your review session'), h('em', 'Carry on')) :
       reviews ? h('a.go-reviews', { href: '#/reviews' }, h('b', reviews.toLocaleString()), h('span', reviews === 1 ? 'review ready' : 'reviews ready'), h('em', state.settings.reviewSet && reviews > state.settings.reviewSet ? `Start a set of ${state.settings.reviewSet}` : 'Start reviews')) :
         h('div.go-reviews.empty', h('b', '0'), h('span', next ? `reviews. Next ${until(next)}, at ${clock(next)}` : 'reviews. Learn something new to get started')),
+      quiz ? h('a.go-lessons', { href: '#/quiz/lesson' }, h('b', left(quiz)), h('span', 'left in your lesson quiz'), h('em', 'Carry on')) :
       lessons ? h('a.go-lessons', { href: '#/lessons' }, h('b', lessons.toLocaleString()), h('span', lessons === 1 ? 'lesson' : 'lessons'), h('em', 'Learn')) : h('div.go-lessons.empty', h('b', '0'), h('span', 'lessons'))),
     tl + tr > 0 && h('p.quiet.today', `Today: ${[tr && `${plural(tr, 'review')}, ${Math.round(100 * tc / tr)}% right first time`, tl && plural(tl, 'lesson')].filter(Boolean).join(' and ')}`),
     h('section.level', h('div.level-head', h('h1', `Level ${state.level}`), h('p', state.level >= state.topLevel && got >= need ? 'Every level passed' : `${got} of ${need} kanji at Guru to reach level ${state.level + 1}`)),

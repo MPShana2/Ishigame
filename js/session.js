@@ -16,15 +16,25 @@ export class Session {
     s.advance();
     return s;
   }
-  static resume() {
-    const d = state.session;
+  /** The saved session of this kind, minus anything dealt with elsewhere since. Null when nothing is left. */
+  static tidy(type) {
+    const saved = type === 'lesson' ? state.lessonSession : state.session;
+    if (!saved) return null;
+    const d = structuredClone(saved), wanted = id => store.stillWanted(type, id);
+    d.queue = d.queue.filter(wanted);
+    d.active = d.active.filter(i => wanted(i.id));
+    d.done = d.done.filter(i => state.subjects.has(i.id));
+    d.total = d.done.length + d.queue.length + d.active.length;
+    const at = d.q && d.active.find(i => i.id === d.q.id);
+    if (!at || (at.left && !at.left.includes(d.q.part))) d.q = null; // already answered before leaving
+    return d.queue.length + d.active.length ? d : null;
+  }
+  static resume(type) {
+    const d = Session.tidy(type);
     if (!d) return null;
-    const known = id => state.subjects.has(id);
-    d.queue = d.queue.filter(known); d.active = d.active.filter(i => known(i.id));
-    if (d.q && !d.active.some(i => i.id === d.q.id)) d.q = null;
     const s = new Session(d);
     if (!d.q) s.advance();
-    return s.finished ? (store.saveMeta('session', null), null) : s;
+    return s;
   }
 
   get type() { return this.d.type; }
@@ -33,8 +43,7 @@ export class Session {
   get part() { return this.d.q.part; }
   get item() { return this.d.active.find(i => i.id === this.d.q.id); }
   get stats() {
-    const seen = [...this.d.done, ...this.d.active.filter(i => i.wm || i.wr)];
-    return { done: this.d.done.length, total: this.d.total, clean: this.d.done.filter(i => !i.wm && !i.wr).length, wrongItems: seen.filter(i => i.wm || i.wr).length };
+    return { done: this.d.done.length, total: this.d.total, clean: this.d.done.filter(i => !i.wm && !i.wr).length };
   }
 
   /** Choose the next question. */
@@ -56,7 +65,7 @@ export class Session {
   }
 
   snapshot() { return structuredClone(this.d); }
-  persist() { if (this.type !== 'practice') return store.saveMeta('session', this.finished ? null : this.snapshot()); }
+  persist() { if (this.type !== 'practice') return store.saveMeta(this.type === 'lesson' ? 'lessonSession' : 'session', this.finished ? null : this.snapshot()); }
 
   /** Record an answer to the current question. Returns {finished, rec, before, levelUp, unlocked}. */
   async mark(ok) {
@@ -99,8 +108,8 @@ export class Session {
     await this.persist();
   }
 
-  /** Move past an answered question. */
-  async next() { this.undoPoint = null; this.advance(); await this.persist(); }
+  /** Move past an answered question. `keepUndo` when it moved on by itself, so a slip can still be taken back. */
+  async next(keepUndo = false) { if (!keepUndo) this.undoPoint = null; this.advance(); await this.persist(); }
 
   /** Finish what's half done and drop the rest. */
   async wrapUp() {

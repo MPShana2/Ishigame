@@ -24,7 +24,7 @@ export function quizView(session, leave) {
   const count = h('span.count'), bar = h('i'), wrap = h('button.link', { type: 'button', onmousedown: keepFocus, onclick: wrapUp }, 'Wrap up');
   root.append(h('header.quiz-top', h('button.round', { type: 'button', 'aria-label': 'Leave', onclick: leave }, icon('close')), count, wrap), h('div.track', bar), prompt, ask, form, message, tools, info);
 
-  let phase = 'ask', busy = false, bound = false, detail = null, timer = 0, lockedValue = '', nextAt = 0, gone = false;
+  let phase = 'ask', busy = false, bound = false, detail = null, timer = 0, lockedValue = '', nextAt = 0, hold = 0, gone = false;
 
   const ankiFor = part => (part === 'm' ? state.settings.ankiMeaning : state.settings.ankiReading);
 
@@ -35,7 +35,8 @@ export function quizView(session, leave) {
   }
 
   async function draw() {
-    clearTimeout(timer);
+    clearTimeout(timer); clearTimeout(hold);
+    nextAt = 0; go.disabled = false;
     if (session.finished) return finish();
     const s = session.subject, part = session.part, { done, total } = session.stats;
     phase = 'ask'; detail = null;
@@ -55,6 +56,7 @@ export function quizView(session, leave) {
     input.placeholder = part === 'r' ? 'こたえ' : 'Your answer';
     setGo('Check');
     if (state.settings.dontKnow) tools.append(tool('Don’t know', () => settle(false, {})));
+    if (session.canUndo) tools.append(undoLast());
     input.focus({ preventScroll: true });
     const id = s.id;
     store.detail(id).then(d => { if (!session.finished && session.d.q.id === id) detail = d; });
@@ -62,9 +64,12 @@ export function quizView(session, leave) {
   const setGo = text => { go.setAttribute('aria-label', text); go.replaceChildren(icon(text === 'Check' ? 'check' : 'next')); };
   const tool = (label, onclick, cls = '') => h(`button.tool${cls}`, { type: 'button', onmousedown: keepFocus, onclick }, label);
 
+  const undoLast = () => tool('Undo last', async () => { await session.undo('retry'); draw(); });
+
   async function drawAnki() {
     detail = await store.detail(session.subject.id);
-    tools.replaceChildren(tool('Show answer', reveal, '.wide'));
+    if (phase !== 'ask' || gone) return;
+    tools.replaceChildren(tool('Show answer', reveal, '.wide'), ...(session.canUndo ? [undoLast()] : []));
     tools.firstChild.focus();
   }
   function reveal() {
@@ -113,7 +118,7 @@ export function quizView(session, leave) {
     if (!ok && verdict.near) lines.push(h('p', 'Very close. The answer is spelled ', h('b', verdict.matched), '.'));
     const showNote = ok && verdict.near && set.close !== 'silent';
     if (showNote) lines.push(h('p.close-note', 'A bit off. The closest answer is ', h('b', verdict.matched), '.'));
-    if (ok && set.showAlternatives && !anki) {
+    if (ok && set.showAlternatives && !anki && verdict.matched) {
       const all = part === 'm' ? meanings(s) : s.r.filter(r => r[2]).map(showReading);
       const rest = all.filter(x => x !== verdict.matched && x.toLowerCase() !== input.value.trim().toLowerCase());
       if (rest.length) lines.push(h('p.quiet', 'Also: ', h('span', { lang: part === 'r' ? 'ja' : 'en' }, rest.join(', '))));
@@ -140,12 +145,12 @@ export function quizView(session, leave) {
 
     nextAt = !ok && set.wrongDelay ? Date.now() + set.wrongDelay * 1000 : 0;
     go.disabled = !!nextAt;
-    if (nextAt) setTimeout(() => { go.disabled = false; }, set.wrongDelay * 1000);
+    if (nextAt) hold = setTimeout(() => { go.disabled = false; }, set.wrongDelay * 1000);
     const paused = showNote && set.close === 'note-pause';
-    if (anki) return advance();
+    if (anki) return advance(true);
     if (ok && set.autoAdvance && !paused) timer = setTimeout(() => {
       if (lines.length > 1) toast(lines.slice(1).map(l => l.textContent).join(' '), { ms: 4000 });
-      advance();
+      advance(true);
     }, 500);
     else input.focus({ preventScroll: true });
   }
@@ -156,10 +161,10 @@ export function quizView(session, leave) {
     const s = session.subject;
     if (state.local.autoplay && (s.t === 'v' || s.t === 'n') && detail?.au.length) playWord(s, detail, s.r.find(r => r[2])?.[0], true);
   }
-  async function advance() {
+  async function advance(keepUndo = false) {
     if (busy || phase !== 'answered' || Date.now() < nextAt) return;
     busy = true; clearTimeout(timer);
-    await session.next();
+    await session.next(keepUndo === true);
     busy = false;
     draw();
   }
@@ -182,13 +187,13 @@ export function quizView(session, leave) {
     if (e.key === 'f' || e.key === 'F') press(['Details']);
     else if (e.key === 'i' || e.key === 'I') press(['Count as correct']);
     else if (e.key === 'u' || e.key === 'U' || e.key === 'Backspace') press(['Undo', 'Try again']);
-    else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); const s = session.subject; if (detail?.au.length) playWord(s, detail, s.r.find(r => r[2])?.[0]); }
+    else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); const s = session.finished ? null : session.subject; if (s && detail?.au.length) playWord(s, detail, s.r.find(r => r[2])?.[0]); }
   });
 
   function finish() {
     bind(false);
     const { done, clean } = session.stats, wrong = session.d.done.filter(i => i.wm || i.wr).map(i => state.subjects.get(i.id)), right = session.d.done.filter(i => !i.wm && !i.wr).map(i => state.subjects.get(i.id));
-        const more = session.type === 'lesson' ? store.waitingLessons().length : session.type === 'review' ? store.dueReviews().length : 0;
+    const more = session.type === 'lesson' ? store.waitingLessons().length : session.type === 'review' ? store.dueReviews().length : 0;
     root.replaceWith(h('main.page.summary',
       h('h1', session.type === 'lesson' ? `${plural(done, 'item')} learned` : done ? `${clean} of ${done} right first time` : 'Nothing answered'),
       session.type === 'lesson' ? h('p', 'They’ll come back as reviews in a few hours.') : more ? h('p', `${plural(more, 'review')} left. Rest your eyes on something far away for a moment first.`) : session.type === 'review' && done ? h('p', 'That’s all of them for now.') : '',

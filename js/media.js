@@ -8,6 +8,7 @@ export const data = name => (cache[name] ??= fetch(`data/${name}.json`).then(r =
 
 /* ---------- audio ---------- */
 let player = null;
+globalThis.speechSynthesis?.getVoices(); // the first call only starts loading the list
 function choose(list, reading) {
   let pool = list;
   if (reading) { const same = pool.filter(a => toHira(a[1]) === toHira(reading)); if (same.length) pool = same; }
@@ -29,9 +30,9 @@ export async function playWord(subject, detail, reading, quiet = false) {
   if (pick) {
     try {
       const blob = await audioBlob(pick[0]);
-      player = new Audio(URL.createObjectURL(blob));
-      player.onended = () => URL.revokeObjectURL(player.src);
-      await player.play();
+      const sound = player = new Audio(URL.createObjectURL(blob));
+      sound.onended = sound.onpause = () => URL.revokeObjectURL(sound.src);
+      await sound.play();
       return;
     } catch { /* offline and not saved: fall through to the device's own voice */ }
   }

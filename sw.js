@@ -3,7 +3,7 @@
 //
 // The copy lives in a database of its own rather than the browser's Cache storage. Every app hosted under the same
 // github.io address shares one Cache storage, and some of them empty all of it when they update.
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/wanakana.min.js', 'vendor/qrcode.js',
   ...['app', 'answers', 'code', 'media', 'merge', 'session', 'srs', 'store', 'sync', 'ui', 'wk'].map(f => `js/${f}.js`),

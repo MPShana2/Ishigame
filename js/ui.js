@@ -111,7 +111,8 @@ export function until(t) {
   if (s < 129600) return rel.format(Math.round(s / 3600), 'hour');
   return rel.format(Math.round(s / 86400), 'day');
 }
-export const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
+/** "8 pm" where the device uses am and pm, "20:00" where it uses the 24-hour clock. */
+export const clock = t => { const s = new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return /[ap]\.?\s?m/i.test(s) ? s.replace(':00', '') : s; };
 export const dateText = t => new Date(t * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 export const plural = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export const isLocked = s => s.l > granted();

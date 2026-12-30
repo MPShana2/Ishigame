@@ -1,0 +1,152 @@
+import * as store from '../store.js';
+import { state } from '../store.js';
+import * as sync from '../sync.js';
+import { CLOSE_ACTIONS } from '../answers.js';
+import { decodeSave, encodeSave } from '../merge.js';
+import { makeCode } from '../code.js';
+import { githubForm } from './setup.js';
+import { saveAudio } from '../media.js';
+import { h, dialog, toast, plural, dateText, clock } from '../ui.js';
+
+const toggle = (get, set) => (key, label, hint) => h('label.tick', h('input', { type: 'checkbox', checked: !!get()[key], onchange: e => set(key, e.target.checked) }), h('span', label, hint && h('span.quiet', hint)));
+const choice = (get, set) => (key, label, options, hint) => h('label.field', label, h('select', { onchange: e => { const v = options.find(o => String(o[0]) === e.target.value)[0]; set(key, v); } }, options.map(([v, t]) => h('option', { value: String(v), selected: get()[key] === v }, t))), hint && h('span.quiet', hint));
+const T = toggle(() => state.settings, store.setSetting), C = choice(() => state.settings, store.setSetting);
+const LT = toggle(() => state.local, store.setLocal), LC = choice(() => state.local, store.setLocal);
+const group = (title, ...kids) => h('details.group', { name: 'settings' }, h('summary', title), h('div', kids));
+
+function saveFile(name, text) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/** Two separate histories can't be blended, so ask which one to keep. */
+async function whichProgress({ hasSave, epoch, started }) {
+  if (!hasSave || epoch === state.head.epoch) return true;
+  const mine = [...state.recs.values()].filter(r => r.st).length;
+  const r = await dialog('This repo already has progress', h('p', `The repo has ${plural(started, 'started item')} and this device has ${mine.toLocaleString()}. They come from separate starts, so only one can be kept.`), [['', 'Cancel', '.plain'], ['mine', 'Keep this device’s', '.plain'], ['repo', 'Use the repo’s']]);
+  if (!r) return false;
+  saveFile(`ishigame-before-sync-${store.today()}.json`, encodeSave(store.exportSave()));
+  if (r === 'repo') await store.forgetProgress(); else await store.claimProgress(epoch);
+  return true;
+}
+
+function syncGroup() {
+  const box = h('div');
+  const draw = () => {
+    if (!state.gh) return box.replaceChildren(h('p', 'Progress is only on this device. Connect a private GitHub repo to share it between your phone, tablet and PC.'), githubForm(async () => { await sync.syncNow(); toast(sync.status.kind === 'ok' ? 'Connected and synced' : sync.status.message); draw(); }, whichProgress));
+    const line = h('p');
+    const say = () => { line.textContent = sync.status.kind === 'ok' ? `Last synced at ${clock(sync.status.at / 1000)}.` : sync.status.kind === 'busy' ? 'Syncing…' : sync.status.message || 'Waiting to sync.'; };
+    say(); const off = sync.onStatus(() => (line.isConnected ? say() : off()));
+    box.replaceChildren(h('p', 'Syncing with ', h('b', `${state.gh.owner}/${state.gh.repo}`), '.'), line,
+      h('div.actions', h('button', { type: 'button', onclick: () => sync.syncNow() }, 'Sync now'), h('button.plain', { type: 'button', onclick: async () => { await store.saveMeta('gh', null); await sync.syncNow(); draw(); } }, 'Disconnect')));
+  };
+  draw();
+  return box;
+}
+
+async function addDevice() {
+  const code = makeCode(), box = h('div.qr');
+  try {
+    if (!globalThis.qrcode) await new Promise((ok, no) => document.head.append(h('script', { src: 'vendor/qrcode.js', onload: ok, onerror: no })));
+    const qr = globalThis.qrcode(0, 'M'); qr.addData(code); qr.make();
+    box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); // library output, no outside text in it
+  } catch { box.remove(); }
+  const r = await dialog('Add another device', h('div', h('p', 'Open Ishigame on the other device and paste this code at the first step. To move it to a phone, scan the square with the phone’s camera and copy the text.'), box,
+    h('p.warn', 'This code contains your WaniKani and GitHub tokens. Don’t share it or post a picture of it.')), [['', 'Done', '.plain'], ['copy', 'Copy code']]);
+  if (r === 'copy') { await navigator.clipboard.writeText(code); toast('Setup code copied'); }
+}
+
+function audioGroup() {
+  const top = Math.min(state.topLevel, store.granted());
+  const num = (v, l) => h('input', { type: 'number', min: '1', max: String(top), value: String(v), 'aria-label': l, inputmode: 'numeric' });
+  const from = num(state.level, 'From level'), to = num(Math.min(top, state.level + 2), 'To level'), line = h('p.quiet', { 'aria-live': 'polite' }), b = h('button', { type: 'button' }, 'Save sound');
+  let stop = false, on = false;
+  b.onclick = async () => {
+    if (on) { stop = true; return; }
+    on = true; stop = false; b.textContent = 'Stop';
+    const r = await saveAudio(Number(from.value), Number(to.value), (n, t, bytes) => { line.textContent = t ? `${n} of ${t} recordings, ${(bytes / 1e6).toFixed(1)} MB` : 'Already saved.'; return !stop; });
+    on = false; b.textContent = 'Save sound';
+    if (r.total) line.textContent = `${plural(r.done, 'recording')} saved${r.failed ? `, ${r.failed} failed. Try again on a better connection` : ''}.`;
+  };
+  return [LT('autoplay', 'Play words automatically', 'After a correct reading, and in lessons.'), LC('voice', 'Voice', [['random', 'Mix them'], ['f', 'Female'], ['m', 'Male']]),
+    LT('keepAudio', 'Keep recordings I’ve heard', 'So they also play offline.'),
+    h('fieldset', h('legend', 'Save sound for offline use'), h('div.range', h('span', 'Levels'), from, h('span', 'to'), to, b), line)];
+}
+
+async function refresh(e) {
+  const b = e.currentTarget, text = b.textContent;
+  b.disabled = true;
+  try { const r = await store.downloadContent((n, t) => { b.textContent = `${n.toLocaleString()} of ${(t ?? n).toLocaleString()}`; }); toast(r.changed || r.removed ? `${plural(r.changed + r.removed, 'item')} updated` : 'Everything is up to date'); }
+  catch (x) { toast(x.message, { ms: 7000 }); }
+  b.disabled = false; b.textContent = text;
+}
+
+async function remind(on, e) {
+  const box = e.target;
+  if (!on) { const reg = await navigator.serviceWorker?.ready; await reg?.periodicSync?.unregister('due-reviews'); return store.setLocal('remind', false); }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg.periodicSync) throw new Error('This browser can’t do reminders. Install the app with Chrome or Edge first.');
+    if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications are blocked. Allow them in the browser’s site settings.');
+    await reg.periodicSync.register('due-reviews', { minInterval: 4 * 3600 * 1000 });
+    store.setLocal('remind', true);
+  } catch (x) { box.checked = false; toast(x.name === 'NotAllowedError' ? 'Install the app to your home screen first, then turn this on.' : x.message, { ms: 7000 }); }
+}
+
+async function restart() {
+  const level = h('input', { type: 'number', min: '1', max: String(Math.min(state.topLevel, store.granted())), value: '1', inputmode: 'numeric' });
+  const ok = await dialog('Start over?', h('div', h('p', 'This replaces your progress on every synced device. Your notes, synonyms and settings stay.'), h('label.field', 'Start at level', level, h('span.quiet', 'Lower levels are marked as already known.'))), [['', 'Cancel', '.plain'], ['ok', 'Start over', '.danger']]);
+  if (ok === 'ok') { saveFile(`ishigame-before-restart-${store.today()}.json`, encodeSave(store.exportSave())); await store.startFresh(Math.max(1, Number(level.value) || 1)); toast('Started over. A backup of your old progress was downloaded.', { ms: 7000 }); location.hash = '#/home'; }
+}
+async function restore(e) {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const save = decodeSave(await file.text());
+    const ok = await dialog('Restore this backup?', h('p', `It has ${plural(Object.values(save.items).filter(i => i.st).length, 'started item')}. It replaces your progress on every synced device.`), [['', 'Cancel', '.plain'], ['ok', 'Restore', '.danger']]);
+    if (ok !== 'ok') return;
+    save.epoch = Math.max(store.now(), state.head.epoch + 1);
+    await store.absorb(save); sync.schedule(1000);
+    toast('Backup restored'); location.hash = '#/home';
+  } catch (x) { toast(x instanceof SyntaxError ? 'That file isn’t an Ishigame backup.' : x.message, { ms: 6000 }); }
+}
+
+export function settingsView(install) {
+  const S = state.settings, u = state.wk;
+  return h('main.page.settings', h('h1', 'Settings'),
+    install && h('section.install', h('p', 'Install Ishigame so it opens like any other app and works offline.'), h('button', { type: 'button', onclick: install }, 'Install app')),
+    group('Typos and near misses',
+      C('close', 'When a meaning is nearly right', CLOSE_ACTIONS, 'Short answers must be exact. Longer ones allow a few slips: one letter in 4 or 5, two in 6 or 7, and more from there.'),
+      C('smallKana', 'When small kana are mixed up', [['wrong', 'Mark it wrong and explain'], ['shake', 'Shake and let me try again']], 'For example にゆう instead of にゅう.'),
+      T('softSingle', 'Be gentle with single-kanji words', 'Shake instead of failing when you give another real reading of that kanji.'),
+      T('onInKatakana', 'Require on’yomi in katakana', 'Hold Shift, or type capitals, for katakana.'),
+      h('p.quiet', 'A reading typed for a meaning, a real reading that isn’t the one wanted, or a missing word ending always shakes and never counts against you.')),
+    group('After an answer',
+      T('btnIgnore', 'Show “Count as correct” after a mistake'), T('btnRetry', 'Show “Undo” and “Try again”'), T('btnLater', 'Show “Ask me later” after a mistake'), T('dontKnow', 'Show “Don’t know”'),
+      T('autoAdvance', 'Move on by itself after a right answer'), C('showInfo', 'Open the details', [['wrong', 'After a mistake'], ['always', 'After every answer'], ['never', 'Only when I ask']]),
+      T('showAlternatives', 'Show other accepted answers'), T('showStageChange', 'Show when an item changes stage'),
+      C('wrongDelay', 'Pause after a mistake', [[0, 'None'], [1, '1 second'], [2, '2 seconds'], [3, '3 seconds'], [5, '5 seconds']], 'Stops you skipping past it by accident.'), LT('haptics', 'Vibrate on answers')),
+    group('Lessons and reviews',
+      C('lessonBatch', 'Lessons at a time', [3, 4, 5, 6, 8, 10, 15, 20].map(n => [n, String(n)])), C('lessonOrder', 'Lesson order', [['level-type', 'By level, then radicals, kanji, words'], ['type-level', 'Radicals and kanji before words'], ['newest-first', 'Newest level first'], ['shuffle', 'Shuffled']]),
+      C('reviewMax', 'Reviews at a time', [[0, 'All of them'], [10, '10'], [25, '25'], [50, '50'], [100, '100'], [200, '200']]), C('reviewOrder', 'Review order', [['shuffle', 'Shuffled'], ['level', 'Lowest level first'], ['stage', 'Lowest stage first'], ['type', 'Radicals, kanji, words'], ['oldest', 'Longest waiting first']]),
+      T('levelFirst', 'Put items that help me level up first'), T('backToBack', 'Ask meaning and reading back to back'), C('partOrder', 'Which comes first', [['mixed', 'Either'], ['meaning', 'Meaning'], ['reading', 'Reading']]),
+      h('fieldset', h('legend', 'Flashcard mode'), h('p.quiet', 'See the answer and mark yourself, with no typing.'), T('ankiMeaning', 'For meanings'), T('ankiReading', 'For readings'))),
+    group('Item details', T('showWkMnemonics', 'Show WaniKani’s mnemonics'), T('hideTranslations', 'Hide sentence translations until tapped'), T('showPitch', 'Show pitch accent'), T('onInKatakanaDisplay', 'Show on’yomi in katakana')),
+    group('Sound', audioGroup()),
+    group('Look', LC('theme', 'Theme', [['auto', 'Match the device'], ['light', 'Light'], ['dark', 'Dark']]), LC('kanjiFont', 'Kanji style', [['klee', 'Textbook'], ['system', 'This device’s own'], ['mincho', 'Printed'], ['random', 'A different one each question']]), LC('textSize', 'Text size', [[90, 'Small'], [100, 'Normal'], [112, 'Large'], [125, 'Very large']])),
+    group('Sync between devices', syncGroup(), h('hr'), h('button', { type: 'button', onclick: addDevice }, 'Add another device')),
+    group('WaniKani content',
+      h('p', `${state.subjects.size.toLocaleString()} items${state.content?.at ? `, last refreshed ${dateText(state.content.at / 1000)}` : ''}. Your plan covers levels 1 to ${store.granted()}.`),
+      h('p.quiet', 'The app checks your plan about once a week when it’s online, and shows the levels it covers.'), h('button', { type: 'button', onclick: refresh }, 'Refresh content'),
+      h('form.inline', { onsubmit: async e => { e.preventDefault(); const i = e.target.elements.t, old = u.token; await store.saveMeta('wk', { ...state.wk, token: i.value.trim() }); try { await store.checkAccess(); i.value = ''; toast('Token replaced'); } catch (x) { await store.saveMeta('wk', { ...state.wk, token: old }); toast(x.message); } } }, h('input', { name: 't', type: 'text', placeholder: 'New WaniKani token', 'aria-label': 'New WaniKani token', autocomplete: 'off', required: true }), h('button.plain', { type: 'submit' }, 'Replace token'))),
+    group('Breaks and reminders',
+      state.head.vac ? h('button', { type: 'button', onclick: async () => { await store.setVacation(false); location.hash = '#/home'; } }, 'End break') : h('div', h('p', 'Going away? A break pauses every review timer until you’re back.'), h('button', { type: 'button', onclick: async () => { await store.setVacation(true); location.hash = '#/home'; } }, 'Start a break')),
+      h('label.tick', h('input', { type: 'checkbox', checked: state.local.remind, onchange: e => remind(e.target.checked, e) }), h('span', 'Remind me when reviews are waiting', h('span.quiet', 'The browser decides when it can check, often only once or twice a day.')))),
+    group('Backup and reset',
+      h('div.actions', h('button', { type: 'button', onclick: () => saveFile(`ishigame-${store.today()}.json`, encodeSave(store.exportSave())) }, 'Download a backup'), h('label.button.plain', 'Restore a backup', h('input.hidden', { type: 'file', accept: '.json,application/json', onchange: restore }))),
+      h('hr'), h('div.actions', h('button.danger', { type: 'button', onclick: restart }, 'Start over'), h('button.danger', { type: 'button', onclick: async () => { if (await dialog('Remove everything from this device?', h('p', state.gh ? 'Your progress stays in your GitHub repo.' : 'You aren’t syncing, so download a backup first if you want to keep your progress.'), [['', 'Cancel', '.plain'], ['ok', 'Remove', '.danger']]) === 'ok') { await store.eraseDevice(); location.replace('./'); } } }, 'Remove from this device'))),
+    group('Credits',
+      h('p', 'Lessons and recordings are WaniKani’s, by Tofugu, downloaded with your own account for your own study. Ishigame isn’t made or endorsed by them.'),
+      h('p', 'Typo rules and many of the options follow Smouldering Durtles (github.com/jerryhcooke/smouldering_durtles), based on Flaming Durtles by Ernst Jan Plugge (Apache License 2.0).'),
+      h('p', 'Stroke order: KanjiVG by Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Kanji data: KANJIDIC by EDRDG. Kana typing: WanaKana. Fonts: Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans (SIL Open Font License).')));
+}

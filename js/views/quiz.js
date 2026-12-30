@@ -1,0 +1,202 @@
+import * as store from '../store.js';
+import { state } from '../store.js';
+import { partsOf } from '../session.js';
+import { checkMeaning, checkReading } from '../answers.js';
+import { STAGE_NAMES } from '../srs.js';
+import { h, squares, icon, TYPE_CLASS, toast, meanings, showReading, mainMeaning, sheet, plural } from '../ui.js';
+import { itemInfo } from './item.js';
+import { playWord } from '../media.js';
+
+const wana = () => globalThis.wanakana;
+const ASK = { r: { m: 'Radical name' }, k: { m: 'Kanji meaning', r: 'Kanji reading' }, v: { m: 'Word meaning', r: 'Word reading' }, n: { m: 'Word meaning' } };
+const keepFocus = e => e.preventDefault(); // tapping a button shouldn't close the phone keyboard
+
+const synonymsOf = s => state.notes.get(s.id)?.syn ?? [];
+/** For a word written with a single kanji, that kanji. */
+const sameKanji = s => (s.t === 'v' && [...s.c].length === 1 ? s.cs.map(id => state.subjects.get(id)).find(k => k?.c === s.c) : null);
+
+export function quizView(session, leave) {
+  const root = h('main.quiz');
+  const input = h('input.answer-box', { type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': 'Your answer' });
+  const go = h('button.go', { type: 'submit', onmousedown: keepFocus });
+  const form = h('form.answer-row', { onsubmit: e => { e.preventDefault(); submit(); } }, input, go);
+  const prompt = h('div.prompt'), ask = h('div.ask'), message = h('div.message', { 'aria-live': 'assertive' }), tools = h('div.tools'), info = h('div.after');
+  const count = h('span.count'), bar = h('i'), wrap = h('button.link', { type: 'button', onmousedown: keepFocus, onclick: wrapUp }, 'Wrap up');
+  root.append(h('header.quiz-top', h('button.round', { type: 'button', 'aria-label': 'Leave', onclick: leave }, icon('close')), count, wrap), h('div.track', bar), prompt, ask, form, message, tools, info);
+
+  let phase = 'ask', busy = false, bound = false, detail = null, timer = 0, lockedValue = '', nextAt = 0, gone = false;
+
+  const ankiFor = part => (part === 'm' ? state.settings.ankiMeaning : state.settings.ankiReading);
+
+  function bind(on) {
+    if (on === bound) return;
+    on ? wana().bind(input, { IMEMode: true }) : wana().unbind(input);
+    bound = on;
+  }
+
+  async function draw() {
+    clearTimeout(timer);
+    if (session.finished) return finish();
+    const s = session.subject, part = session.part, { done, total } = session.stats;
+    phase = 'ask'; detail = null;
+    root.className = `quiz ${TYPE_CLASS[s.t]} part-${part}`;
+    count.textContent = `${done} of ${total}`;
+    bar.style.inlineSize = `${total ? 100 * done / total : 0}%`;
+    wrap.hidden = session.type !== 'review' || session.d.wrapped || !session.d.queue.length;
+    prompt.replaceChildren(squares(s));
+    ask.textContent = ASK[s.t][part] ?? '';
+    message.replaceChildren(); info.replaceChildren(); tools.replaceChildren();
+    const anki = ankiFor(part);
+    form.hidden = anki;
+    if (anki) return drawAnki();
+    bind(part === 'r');
+    input.value = ''; input.className = 'answer-box';
+    input.lang = part === 'r' ? 'ja' : 'en';
+    input.placeholder = part === 'r' ? 'こたえ' : 'Your answer';
+    setGo('Check');
+    if (state.settings.dontKnow) tools.append(tool('Don’t know', () => settle(false, {})));
+    input.focus({ preventScroll: true });
+    const id = s.id;
+    store.detail(id).then(d => { if (!session.finished && session.d.q.id === id) detail = d; });
+  }
+  const setGo = text => { go.setAttribute('aria-label', text); go.replaceChildren(icon(text === 'Check' ? 'check' : 'play')); };
+  const tool = (label, onclick, cls = '') => h(`button.tool${cls}`, { type: 'button', onmousedown: keepFocus, onclick }, label);
+
+  async function drawAnki() {
+    detail = await store.detail(session.subject.id);
+    tools.replaceChildren(tool('Show answer', reveal, '.wide'));
+    tools.firstChild.focus();
+  }
+  function reveal() {
+    phase = 'reveal';
+    const s = session.subject;
+    info.replaceChildren(itemInfo(s, detail, { only: session.part, edit: false }));
+    if (session.part === 'r') autoplay();
+    tools.replaceChildren(tool('I was wrong', () => settle(false, {}), '.bad'), tool('I was right', () => settle(true, {}), '.good'));
+    tools.lastChild.focus();
+  }
+
+  function submit() {
+    if (busy) return;
+    if (phase === 'answered') return advance();
+    const s = session.subject, part = session.part;
+    if (part === 'r') input.value = wana().toKana(input.value.trim());
+    const text = input.value;
+    const v = part === 'm' ? checkMeaning(s, synonymsOf(s), text, state.settings, t => wana().toKana(t)) : checkReading(s, text, state.settings, sameKanji(s));
+    if (v.retry) return shake(v.why);
+    settle(v.ok, v);
+  }
+  function shake(why) {
+    message.replaceChildren(why ? h('p', why) : '');
+    form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
+    if (state.local.haptics) navigator.vibrate?.([30, 40, 30]);
+    input.focus({ preventScroll: true });
+  }
+
+  async function settle(ok, verdict) {
+    if (busy) return;
+    busy = true;
+    const s = session.subject, part = session.part, set = state.settings, anki = ankiFor(part);
+    phase = 'answered'; lockedValue = input.value;
+    const result = await session.mark(ok);
+    detail ??= await store.detail(s.id);
+    busy = false;
+    if (gone) return;
+    input.className = `answer-box ${ok ? 'good' : 'bad'}`;
+    setGo('Next');
+    if (state.local.haptics) navigator.vibrate?.(ok ? 25 : 160);
+
+    const lines = [];
+    if (!ok && !anki && verdict.slip) lines.push(h('p', 'Watch the kana size: ', h('b', { lang: 'ja' }, verdict.slip[0]), ' and ', h('b', { lang: 'ja' }, verdict.slip[1]), ' aren’t the same. It’s ', h('b', { lang: 'ja' }, verdict.matched), '.'));
+    if (!ok && verdict.near) lines.push(h('p', 'Very close. The answer is spelled ', h('b', verdict.matched), '.'));
+    const showNote = ok && verdict.near && set.close !== 'silent';
+    if (showNote) lines.push(h('p.close-note', 'A bit off. The closest answer is ', h('b', verdict.matched), '.'));
+    if (ok && set.showAlternatives && !anki) {
+      const all = part === 'm' ? meanings(s) : s.r.filter(r => r[2]).map(showReading);
+      const rest = all.filter(x => x !== verdict.matched && x.toLowerCase() !== input.value.trim().toLowerCase());
+      if (rest.length) lines.push(h('p.quiet', 'Also: ', h('span', { lang: part === 'r' ? 'ja' : 'en' }, rest.join(', '))));
+    }
+    if (result.rec && set.showStageChange) {
+      const up = result.rec.s > result.before.s;
+      lines.push(h(`p.stage-change.${up ? 'up' : 'down'}`, `${up ? 'Up' : result.rec.s === result.before.s ? 'Stays' : 'Down'} ${result.rec.s === result.before.s ? 'at' : 'to'} ${STAGE_NAMES[result.rec.s]}`));
+    }
+    message.replaceChildren(...lines);
+    if (result.levelUp) toast(`Level ${result.levelUp}. New lessons are ready.`, { kind: 'big', ms: 6000 });
+
+    const buttons = [];
+    if (!ok && set.btnIgnore) buttons.push(tool('Count as correct', async () => { await session.undo('retry'); await settle(true, {}); }));
+    if (set.btnRetry && !anki) buttons.push(tool(ok ? 'Undo' : 'Try again', async () => { await session.undo('retry'); draw(); }));
+    if (!ok && set.btnLater) buttons.push(tool('Ask me later', async () => { await session.undo('later'); draw(); }));
+    const showNow = !anki && (set.showInfo === 'always' || (set.showInfo === 'wrong' && !ok));
+    const details = () => { info.replaceChildren(itemInfo(s, detail, { only: pendingOther(s) ? part : null, edit: true })); if (pendingOther(s)) info.append(h('button.link', { type: 'button', onclick: () => info.replaceChildren(itemInfo(s, detail)) }, 'Show everything')); };
+    if (showNow) details();
+    else if (!anki) buttons.push(tool('Details', e => { details(); e.currentTarget.remove(); }));
+    if (anki) buttons.push(tool('Next', advance, '.wide'));
+    tools.replaceChildren(...buttons);
+    if (ok && part === 'r' && !anki) autoplay();
+    if (ok && s.t === 'n' && !anki) autoplay();
+
+    nextAt = !ok && set.wrongDelay ? Date.now() + set.wrongDelay * 1000 : 0;
+    go.disabled = !!nextAt;
+    if (nextAt) setTimeout(() => { go.disabled = false; }, set.wrongDelay * 1000);
+    const paused = showNote && set.close === 'note-pause';
+    if (anki) return advance();
+    if (ok && set.autoAdvance && !paused) timer = setTimeout(() => {
+      if (showNote || lines.length) toast(message.textContent, { ms: 4000 });
+      advance();
+    }, 500);
+    else input.focus({ preventScroll: true });
+  }
+  /** True while the other half of this item is still to come. */
+  const pendingOther = s => session.type !== 'practice' && partsOf(s).length === 2 && session.d.active.some(i => i.id === s.id && i.left.length === 2 || i.id === s.id && !i.left.includes(session.part));
+
+  function autoplay() {
+    const s = session.subject;
+    if (state.local.autoplay && (s.t === 'v' || s.t === 'n') && detail?.au.length) playWord(s, detail, s.r.find(r => r[2])?.[0], true);
+  }
+  async function advance() {
+    if (busy || phase !== 'answered' || Date.now() < nextAt) return;
+    busy = true; clearTimeout(timer);
+    await session.next();
+    busy = false;
+    draw();
+  }
+  async function wrapUp() {
+    if (busy) return;
+    const answered = phase === 'answered';
+    await session.wrapUp();
+    toast('Wrapping up: just the items you’ve started.');
+    wrap.hidden = true;
+    if (!answered) draw(); else count.textContent = `${session.stats.done} of ${session.stats.total}`;
+  }
+
+  // The box stays focused after an answer so the keyboard stays open, but its text is frozen.
+  input.addEventListener('beforeinput', e => { if (phase === 'answered' && e.cancelable && e.inputType !== 'insertLineBreak') e.preventDefault(); });
+  input.addEventListener('input', () => { if (phase === 'answered') input.value = lockedValue; else if (message.firstChild) message.replaceChildren(); });
+  root.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || ['TEXTAREA', 'SELECT'].includes(e.target.tagName) || (e.target.tagName === 'INPUT' && e.target !== input)) return;
+    if (phase !== 'answered') return;
+    const press = text => { const b = [...tools.children].find(b => text.includes(b.textContent)); if (b) { e.preventDefault(); b.click(); } };
+    if (e.key === 'f' || e.key === 'F') press(['Details']);
+    else if (e.key === 'i' || e.key === 'I') press(['Count as correct']);
+    else if (e.key === 'u' || e.key === 'U' || e.key === 'Backspace') press(['Undo', 'Try again']);
+    else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); const s = session.subject; if (detail?.au.length) playWord(s, detail, s.r.find(r => r[2])?.[0]); }
+  });
+
+  function finish() {
+    bind(false);
+    const { done, clean } = session.stats, wrong = session.d.done.filter(i => i.wm || i.wr).map(i => state.subjects.get(i.id)), right = session.d.done.filter(i => !i.wm && !i.wr).map(i => state.subjects.get(i.id));
+    const pct = done ? Math.round(100 * clean / done) : 0;
+    const more = session.type === 'lesson' ? store.waitingLessons().length : session.type === 'review' ? store.dueReviews().length : 0;
+    root.replaceWith(h('main.page.summary',
+      h('h1', session.type === 'lesson' ? `${plural(done, 'item')} learned` : done ? `${clean} of ${done} right first time` : 'Nothing answered'),
+      session.type === 'lesson' ? h('p', 'They’ll come back as reviews in a few hours.') : done ? h('p.quiet', `${pct}%`) : '',
+      h('div.actions', more ? h('a.button', { href: session.type === 'lesson' ? '#/lessons' : '#/reviews' }, session.type === 'lesson' ? `Next lessons (${more} waiting)` : `Keep going (${more} left)`) : '', h(`a.button${more ? '.plain' : ''}`, { href: session.type === 'practice' ? '#/practice' : '#/home' }, session.type === 'practice' ? 'Back to practice' : 'Home')),
+      wrong.length ? [h('h2', 'Missed'), sheet(wrong, { sub: true })] : '', session.type !== 'lesson' && right.length ? [h('h2', 'Right first time'), sheet(right, { sub: true })] : session.type === 'lesson' ? sheet([...right, ...wrong], { sub: true }) : ''));
+    document.body.classList.remove('in-quiz');
+    scrollTo(0, 0);
+  }
+
+  draw();
+  return { el: root, focus: () => input.focus({ preventScroll: true }), cleanup: () => { gone = true; clearTimeout(timer); bind(false); } };
+}

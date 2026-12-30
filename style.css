@@ -248,4 +248,8 @@ dialog { border: 0; border-radius: 8px; background: var(--paper); color: var(--i
 }
 .page > .button, .page > button { justify-self: start; }
 .message b:lang(ja) { white-space: nowrap; font-weight: 400; font-size: 1.15em; }
-.info > button, .group > div > button { justify-self: start; }
+.info > button, .group > div > button, .group > div > .button { justify-self: start; }
+.type-this { text-align: center; padding: .7rem 1rem 0; } .type-this b { font-size: 1.12em; }
+.test-results { width: 100%; } .test-results th, .test-results td { padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--rule); vertical-align: middle; } .test-results td:last-child { width: 1.8rem; color: var(--good); } .test-results .off td { color: var(--bad); font-weight: 700; } .test-results .icon { display: block; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font: .85rem/1.45 ui-monospace, 'Roboto Mono', Consolas, monospace; background: var(--paper); box-shadow: 0 0 0 1px var(--rule); padding: .8rem; user-select: all; }
+@media (max-height: 520px) { .type-this { padding-top: .25rem; } }

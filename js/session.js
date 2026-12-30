@@ -39,7 +39,9 @@ export class Session {
 
   get type() { return this.d.type; }
   get finished() { return !this.d.q; }
-  get subject() { return state.subjects.get(this.d.q.id); }
+  find(id) { return state.subjects.get(id); }
+  detail(id) { return store.detail(id); }
+  get subject() { return this.find(this.d.q.id); }
   get part() { return this.d.q.part; }
   get item() { return this.d.active.find(i => i.id === this.d.q.id); }
   get stats() {

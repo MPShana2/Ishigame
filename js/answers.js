@@ -94,6 +94,13 @@ export function smallKanaSlip(answer, reading) {
   return hit;
 }
 
+const N_ROW = { な: 'あ', に: 'い', ぬ: 'う', ね: 'え', の: 'お', にゃ: 'や', にゅ: 'ゆ', にょ: 'よ' };
+/** Same reading apart from how the n was typed: "konnichiha" comes out as こんいちは, not こんにちは. */
+export function nSlip(answer, reading) {
+  const flat = s => s.replace(/ん(に[ゃゅょ]|[なにぬねの])/g, (_, k) => 'ん' + N_ROW[k]);
+  return answer !== reading && flat(answer) === flat(reading);
+}
+
 /** False when the answer leaves out kana that are written in the word itself (食べる -> た). */
 export function hasWrittenKana(characters, answer, acceptedReadings) {
   const src = toHira(characters.replace(/[〜～・]/g, '').replace(/[ヶヵ]/g, 'か'));
@@ -124,6 +131,7 @@ export function checkReading(subject, answer, opts, sameKanji) {
   }
   if (strict && accepted.some(r => toHira(r[0]) === toHira(given))) return RETRY('Type on’yomi in katakana.');
   if (sameKanji && opts.softSingle && (sameKanji.r ?? []).some(r => toHira(r[0]) === toHira(given))) return RETRY('That’s a reading of the kanji on its own. This is the word.');
+  if (accepted.some(r => nSlip(toHira(given), toHira(r[0])))) return RETRY('Check the n. Type nnn for んな or んに, and nn for ん on its own.');
   for (const r of accepted) {
     const slip = smallKanaSlip(toHira(given), toHira(r[0]));
     if (slip) {

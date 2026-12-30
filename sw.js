@@ -3,10 +3,10 @@
 //
 // The copy lives in a database of its own rather than the browser's Cache storage. Every app hosted under the same
 // github.io address shares one Cache storage, and some of them empty all of it when they update.
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/wanakana.min.js', 'vendor/qrcode.js',
-  ...['app', 'answers', 'code', 'media', 'merge', 'session', 'srs', 'store', 'sync', 'ui', 'wk'].map(f => `js/${f}.js`),
+  ...['app', 'answers', 'code', 'keytest', 'media', 'merge', 'session', 'srs', 'store', 'sync', 'ui', 'wk'].map(f => `js/${f}.js`),
   ...['browse', 'home', 'item', 'lessons', 'practice', 'quiz', 'settings', 'setup'].map(f => `js/views/${f}.js`),
   'data/kanji.json', 'data/pitch.json', 'data/strokes.json',
   'fonts/klee.woff2', 'fonts/alegreya-regular.woff2', 'fonts/alegreya-medium.woff2', 'fonts/alegreya-bold.woff2', 'fonts/alegreya-extrabold.woff2',

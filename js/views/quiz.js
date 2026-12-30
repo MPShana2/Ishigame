@@ -20,13 +20,15 @@ export function quizView(session, leave) {
   const input = h('input.answer-box', { type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': 'Your answer' });
   const go = h('button.go', { type: 'submit', onmousedown: keepFocus });
   const form = h('form.answer-row', { onsubmit: e => { e.preventDefault(); submit(); } }, input, go);
+  const testing = session.type === 'test', hint = h('p.type-this', { hidden: !testing });
   const prompt = h('div.prompt'), ask = h('div.ask'), message = h('div.message', { 'aria-live': 'assertive' }), tools = h('div.tools'), info = h('div.after');
   const count = h('span.count'), bar = h('i'), wrap = h('button.link', { type: 'button', onmousedown: keepFocus, onclick: wrapUp }, 'Wrap up');
-  root.append(h('header.quiz-top', h('button.round', { type: 'button', 'aria-label': 'Leave', onclick: leave }, icon('close')), count, wrap), h('div.track', bar), prompt, ask, form, message, tools, info);
+  root.append(h('header.quiz-top', h('button.round', { type: 'button', 'aria-label': 'Leave', onclick: leave }, icon('close')), count, wrap), h('div.track', bar), prompt, ask, hint, form, message, tools, info);
+  if (testing) session.watch(input);
 
   let phase = 'ask', busy = false, bound = false, detail = null, timer = 0, lockedValue = '', nextAt = 0, hold = 0, gone = false;
 
-  const ankiFor = part => (part === 'm' ? state.settings.ankiMeaning : state.settings.ankiReading);
+  const ankiFor = part => !testing && (part === 'm' ? state.settings.ankiMeaning : state.settings.ankiReading);
 
   function bind(on) {
     if (on === bound) return;
@@ -49,6 +51,7 @@ export function quizView(session, leave) {
     message.replaceChildren(); info.replaceChildren(); tools.replaceChildren();
     const anki = ankiFor(part);
     form.hidden = anki;
+    if (testing) hint.replaceChildren('Type ', h('b', s.type));
     if (anki) return drawAnki();
     bind(part === 'r');
     input.value = ''; input.className = 'answer-box';
@@ -59,7 +62,7 @@ export function quizView(session, leave) {
     if (session.canUndo) tools.append(undoLast());
     input.focus({ preventScroll: true });
     const id = s.id;
-    store.detail(id).then(d => { if (!session.finished && session.d.q.id === id) detail = d; });
+    session.detail(id).then(d => { if (!session.finished && session.d.q.id === id) detail = d; });
   }
   const setGo = text => { go.setAttribute('aria-label', text); go.replaceChildren(icon(text === 'Check' ? 'check' : 'next')); };
   const tool = (label, onclick, cls = '') => h(`button.tool${cls}`, { type: 'button', onmousedown: keepFocus, onclick }, label);
@@ -67,7 +70,7 @@ export function quizView(session, leave) {
   const undoLast = () => tool('Undo last', async () => { await session.undo('retry'); draw(); });
 
   async function drawAnki() {
-    detail = await store.detail(session.subject.id);
+    detail = await session.detail(session.subject.id);
     if (phase !== 'ask' || gone) return;
     tools.replaceChildren(tool('Show answer', reveal, '.wide'), ...(session.canUndo ? [undoLast()] : []));
     tools.firstChild.focus();
@@ -85,9 +88,12 @@ export function quizView(session, leave) {
     if (busy) return;
     if (phase === 'answered') return advance();
     const s = session.subject, part = session.part;
-    if (part === 'r') input.value = wana().toKana(input.value.trim());
+    // Some phone keyboards swap in curly quotes, long dashes or full-width letters.
+    if (part === 'r') input.value = wana().toKana(input.value.trim().normalize('NFKC').replace(/[‘’`´]/g, "'").replace(/[‐-―−]/g, '-'));
     const text = input.value;
     const v = part === 'm' ? checkMeaning(s, synonymsOf(s), text, state.settings, t => wana().toKana(t)) : checkReading(s, text, state.settings, sameKanji(s));
+    if (testing) session.checked(text, v.retry ? `shake (${v.why})` : v.ok ? (v.near ? 'accepted as a near miss' : 'right') : 'wrong');
+    if (v.retry && testing && s.typo) hint.replaceChildren('That’s your “shake” setting working. Now type ', h('b', 'mountain'));
     if (v.retry) return shake(v.why);
     settle(v.ok, v);
   }
@@ -104,7 +110,7 @@ export function quizView(session, leave) {
     const s = session.subject, part = session.part, set = state.settings, anki = ankiFor(part);
     phase = 'answered'; lockedValue = input.value;
     const result = await session.mark(ok);
-    detail ??= await store.detail(s.id);
+    detail ??= await session.detail(s.id);
     busy = false;
     if (gone) return;
     input.className = `answer-box ${ok ? 'good' : 'bad'}`;
@@ -135,7 +141,7 @@ export function quizView(session, leave) {
     if (set.btnRetry && !anki) buttons.push(tool(ok ? 'Undo' : 'Try again', async () => { await session.undo('retry'); draw(); }));
     if (!ok && set.btnLater) buttons.push(tool('Ask me later', async () => { await session.undo('later'); draw(); }));
     const showNow = !anki && (set.showInfo === 'always' || (set.showInfo === 'wrong' && !ok));
-    const details = () => { info.replaceChildren(itemInfo(s, detail, { only: pendingOther(s) ? part : null, edit: true })); if (pendingOther(s)) info.append(h('button.link', { type: 'button', onclick: () => info.replaceChildren(itemInfo(s, detail)) }, 'Show everything')); };
+    const details = () => { info.replaceChildren(itemInfo(s, detail, { only: pendingOther(s) || testing ? part : null, edit: !testing })); if (pendingOther(s)) info.append(h('button.link', { type: 'button', onclick: () => info.replaceChildren(itemInfo(s, detail)) }, 'Show everything')); };
     if (showNow) details();
     else if (!anki) buttons.push(tool('Details', e => { details(); e.currentTarget.remove(); }));
     if (anki) buttons.push(tool('Next', advance, '.wide'));
@@ -155,7 +161,7 @@ export function quizView(session, leave) {
     else input.focus({ preventScroll: true });
   }
   /** True while the other half of this item is still to come. */
-  const pendingOther = s => session.type !== 'practice' && partsOf(s).length === 2 && session.d.active.some(i => i.id === s.id && i.left.length === 2 || i.id === s.id && !i.left.includes(session.part));
+  const pendingOther = s => session.type !== 'practice' && !testing && partsOf(s).length === 2 && session.d.active.some(i => i.id === s.id && i.left.length === 2 || i.id === s.id && !i.left.includes(session.part));
 
   function autoplay() {
     const s = session.subject;
@@ -192,6 +198,7 @@ export function quizView(session, leave) {
 
   function finish() {
     bind(false);
+    if (testing) return finishTest();
     const { done, clean } = session.stats, wrong = session.d.done.filter(i => i.wm || i.wr).map(i => state.subjects.get(i.id)), right = session.d.done.filter(i => !i.wm && !i.wr).map(i => state.subjects.get(i.id));
     const more = session.type === 'lesson' ? store.waitingLessons().length : session.type === 'review' ? store.dueReviews().length : 0;
     root.replaceWith(h('main.page.summary',
@@ -199,6 +206,20 @@ export function quizView(session, leave) {
       session.type === 'lesson' ? h('p', 'They’ll come back as reviews in a few hours.') : more ? h('p', `${plural(more, 'review')} left. Rest your eyes on something far away for a moment first.`) : session.type === 'review' && done ? h('p', 'That’s all of them for now.') : '',
       h('div.actions', more ? h('a.button', { href: session.type === 'lesson' ? '#/lessons' : '#/reviews' }, session.type === 'lesson' ? `Next lessons (${more} waiting)` : `Next ${Math.min(more, state.settings.reviewSet || more)}`) : '', h(`a.button${more ? '.plain' : ''}`, { href: session.type === 'practice' ? '#/practice' : '#/home' }, session.type === 'practice' ? 'Back to practice' : more && session.type === 'review' ? 'Stop here' : 'Home')),
       wrong.length ? [h('h2', 'Missed'), sheet(wrong, { sub: true })] : '', session.type !== 'lesson' && right.length ? [h('h2', 'Right first time'), sheet(right, { sub: true })] : session.type === 'lesson' ? sheet([...right, ...wrong], { sub: true }) : ''));
+    document.body.classList.remove('in-quiz');
+    scrollTo(0, 0);
+  }
+
+  function finishTest() {
+    const rows = session.results, good = rows.filter(r => r.ok).length;
+    const copy = async () => { try { await navigator.clipboard.writeText(session.report); toast('Report copied'); } catch { toast('Couldn’t copy. Press and hold the report below to select it.', { ms: 6000 }); } };
+    root.replaceWith(h('main.page.summary',
+      h('h1', good === rows.length ? 'Your keyboard works' : `${good} of ${rows.length} came out right first time`),
+      h('p', good === rows.length ? 'Every kind of typing came out as it should.' : 'If a slip was yours, run it again. If the app changed what you typed, copy the report and pass it on.'),
+      h('div.actions', h('button', { type: 'button', onclick: copy }, 'Copy report'), h('a.button.plain', { href: `#/quiz/test?${Date.now()}` }, 'Run it again'), h('a.button.plain', { href: '#/settings' }, 'Back to settings')),
+      h('table.test-results', h('thead', h('tr', h('th', 'Testing'), h('th', 'Wanted'), h('th', 'You got'), h('th', h('span.hidden', 'Result')))),
+        h('tbody', rows.map(r => h(`tr${r.ok ? '' : '.off'}`, h('td', r.tests), h('td', { lang: r.part === 'r' ? 'ja' : 'en' }, r.want), h('td', { lang: r.part === 'r' ? 'ja' : 'en' }, r.got || '–'), h('td', h('span', { role: 'img', 'aria-label': r.ok ? 'Right' : 'Not right' }, icon(r.ok ? 'check' : 'close'))))))),
+      h('details', h('summary', 'What your keyboard sent'), h('p.quiet', 'Only the keys from this test, your browser version and screen size. Nothing from your account.'), h('pre', session.report))));
     document.body.classList.remove('in-quiz');
     scrollTo(0, 0);
   }

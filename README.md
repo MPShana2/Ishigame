@@ -43,6 +43,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `js/wk.js` | Downloads from the WaniKani API |
 | `js/store.js` | Storage on the device |
 | `js/session.js`, `js/views/` | Quizzes and screens |
+| `js/keytest.js` | The keyboard test in Settings |
 
 ## Credits
 

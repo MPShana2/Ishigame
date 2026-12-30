@@ -2,6 +2,7 @@ import * as store from './store.js';
 import { state } from './store.js';
 import * as sync from './sync.js';
 import { Session } from './session.js';
+import { KeyboardTest } from './keytest.js';
 import { h, icon, toast } from './ui.js';
 import { homeView } from './views/home.js';
 import { lessonsView } from './views/lessons.js';
@@ -65,14 +66,14 @@ async function route() {
   }
 }
 function quiz(type) {
-  const session = type === 'practice' ? practice : Session.resume(type);
+  const session = type === 'practice' ? practice : type === 'test' ? KeyboardTest.start() : Session.resume(type);
   practice = null;
   if (!session || session.finished) { history.replaceState(null, '', '#/home'); return homeView(); }
   document.body.classList.add('in-quiz');
   randomFont();
   const advance = session.next.bind(session);
   session.next = async keepUndo => { await advance(keepUndo); randomFont(); };
-  return quizView(session, () => { location.hash = session.type === 'practice' ? '#/practice' : '#/home'; });
+  return quizView(session, () => { location.hash = { practice: '#/practice', test: '#/settings' }[session.type] ?? '#/home'; });
 }
 
 let ticket = 0, ready = false;

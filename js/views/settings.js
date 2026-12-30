@@ -78,7 +78,7 @@ function audioGroup() {
         try { const n = await sync.uploadAudio((done, total) => { line.textContent = `${done.toLocaleString()} of ${total.toLocaleString()} uploaded…`; }); line.textContent = n ? `${n.toLocaleString()} recordings uploaded and links rewritten.` : 'No recordings saved on this device yet.'; }
         catch (x) { line.textContent = x.message; }
         btn.disabled = false; btn.textContent = 'Upload sounds to repo';
-      } }, 'Upload sounds to repo')))]);
+      } }, 'Upload sounds to repo'))]);
 }
 
 async function refresh(e) {

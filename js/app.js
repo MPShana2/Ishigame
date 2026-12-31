@@ -4,8 +4,12 @@ import * as sync from './sync.js';
 import { Session } from './session.js';
 import { KeyboardTest } from './keytest.js';
 import { h, icon, toast } from './ui.js';
+import * as words from './words.js';
+import { SECTIONS } from './sections.js';
 import { homeView } from './views/home.js';
-import { lessonsView } from './views/lessons.js';
+import { kanjiView } from './views/kanji.js';
+import { wordsView, listView } from './views/words.js';
+import { lessonsView, wordLessonsView } from './views/lessons.js';
 import { quizView } from './views/quiz.js';
 import { itemView } from './views/item.js';
 import { browseView, levelView, stageView } from './views/browse.js';
@@ -16,9 +20,12 @@ import { setupView } from './views/setup.js';
 const screen = document.getElementById('screen'), nav = document.getElementById('nav');
 let cleanup = null, practice = null, installEvent = null, syncing = false, drawn = 0;
 
-const TABS = [['home', 'Home', 'home'], ['browse', 'Browse', 'browse'], ['practice', 'Practice', 'practice'], ['settings', 'Settings', 'settings']];
-const OWNER = { level: 'browse', stage: 'browse', item: 'browse', lessons: 'home' };
-nav.append(...TABS.map(([key, label, ic]) => h('a', { href: `#/${key}`, 'data-tab': key }, icon(ic), h('span', label))));
+/** Each section's page, by the key it has in sections.js. */
+const PAGES = { kanji: kanjiView, words: wordsView };
+const TABS = [['home', 'Home', 'home'], ...SECTIONS.map(s => [s.key, s.name, null, s.mark]), ['browse', 'Browse', 'browse'], ['practice', 'Practice', 'practice'], ['settings', 'Settings', 'settings']];
+const OWNER = { level: 'browse', stage: 'browse', item: 'browse', list: 'browse', lessons: 'home' };
+// A narrow screen has room for four tabs, so sections are reached from Home there.
+nav.append(...TABS.map(([key, label, ic, mark]) => h(`a${mark ? '.section-tab' : ''}`, { href: `#/${key}`, 'data-tab': key }, mark ? h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, mark) : icon(ic), h('span', label))));
 
 const FONTS = { klee: ['"Klee"'], system: ['var(--jp-system)'], mincho: ['"Mincho"'], random: ['"Klee"', '"Mincho"', '"Brush"', 'var(--jp-system)'] };
 function applyLook() {
@@ -43,30 +50,32 @@ function startQuiz(session) { practice = session; if (location.hash === '#/quiz/
 
 async function route() {
   const [path, qs = ''] = location.hash.replace(/^#\/?/, '').split('?');
-  const [name = '', arg] = path.split('/'), query = new URLSearchParams(qs);
+  const [name = '', arg, in_] = path.split('/'), query = new URLSearchParams(qs);
   switch (name) {
     case 'reviews': {
-      if (!Session.tidy('review')) {
-        const ids = store.orderedReviews();
+      const key = PAGES[arg] ? arg : 'kanji';
+      if (!Session.tidy('review', key)) {
+        const ids = store.orderedReviews(key);
         if (!ids.length) { history.replaceState(null, '', '#/home'); return homeView(); }
-        await Session.start('review', ids).persist();
+        await Session.start('review', ids, key).persist();
       }
-      history.replaceState(null, '', '#/quiz');
-      return quiz('review');
+      history.replaceState(null, '', `#/quiz/review/${key}`);
+      return quiz('review', key);
     }
-    case 'quiz': return quiz(arg ?? 'review');
-    case 'lessons': return lessonsView(query);
+    case 'quiz': return quiz(arg ?? 'review', PAGES[in_] ? in_ : 'kanji');
+    case 'lessons': return arg === 'words' ? wordLessonsView(query) : lessonsView(query);
+    case 'list': return listView(arg);
     case 'item': return itemView(arg);
     case 'level': return levelView(arg);
-    case 'stage': return stageView(arg);
+    case 'stage': return stageView(arg, PAGES[in_] ? in_ : 'kanji');
     case 'browse': return browseView(query);
     case 'practice': return practiceView(query, startQuiz);
-    case 'settings': return settingsView(installEvent && install);
-    default: return homeView();
+    case 'settings': return settingsView(installEvent && install, query.get('open'));
+    default: return (PAGES[name] ?? homeView)();
   }
 }
-function quiz(type) {
-  const session = type === 'practice' ? practice : type === 'test' ? KeyboardTest.start() : Session.resume(type);
+function quiz(type, key) {
+  const session = type === 'practice' ? practice : type === 'test' ? KeyboardTest.start() : Session.resume(type, key);
   practice = null;
   if (!session || session.finished) { history.replaceState(null, '', '#/home'); return homeView(); }
   document.body.classList.add('in-quiz');
@@ -94,11 +103,13 @@ async function render() {
   cleanup = view.cleanup ?? null;
   view.focus?.();
   const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'home';
+  nav.dataset.section = PAGES[name] ? 'yes' : ''; // so Home lights up where the section has no tab of its own
   for (const a of nav.children) { const on = a.dataset.tab === (OWNER[name] ?? name); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
   drawn = Date.now();
   if (name !== 'browse') scrollTo(0, 0);
 }
-const onHome = () => ['', '#/', '#/home'].includes(location.hash) && state.content && state.head.epoch;
+/** Home or a section's page: the ones that keep themselves up to date. */
+const livePage = () => (!state.content || !state.head.epoch ? null : ['', '#/', '#/home'].includes(location.hash) ? homeView : PAGES[location.hash.slice(2)]);
 function badge() { const n = state.content ? store.dueReviews().length : 0; if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
 
 /** Things that need a finished setup. */
@@ -112,9 +123,10 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent 
 
 /** Redraw Home with new numbers, without moving the page or closing what's open. */
 function refreshHome() {
-  if (!ready || !onHome() || document.querySelector('dialog')) return;
+  const page = ready && livePage();
+  if (!page || document.querySelector('dialog')) return;
   const y = scrollY, open = !!screen.querySelector('.forecast details[open]');
-  screen.replaceChildren(homeView());
+  screen.replaceChildren(page());
   const list = screen.querySelector('.forecast details');
   if (list) list.open = open;
   scrollTo(0, y);
@@ -148,6 +160,7 @@ if ('serviceWorker' in navigator) {
 
 try {
   await store.load();
+  await words.load().catch(e => console.error(e)); // the kanji section works without it
   applyLook();
   ready = true;
   await render();

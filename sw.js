@@ -3,12 +3,12 @@
 //
 // The copy lives in a database of its own rather than the browser's Cache storage. Every app hosted under the same
 // github.io address shares one Cache storage, and some of them empty all of it when they update.
-const VERSION = '1.6.0';
+const VERSION = '2.0.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/kana.min.js', 'vendor/qrcode.js',
-  ...['app', 'answers', 'code', 'keytest', 'media', 'merge', 'session', 'sounds', 'srs', 'store', 'sync', 'ui'].map(f => `js/${f}.js`),
-  ...['browse', 'home', 'item', 'lessons', 'practice', 'quiz', 'settings', 'setup'].map(f => `js/views/${f}.js`),
-  'data/kanji.json', 'data/pitch.json', 'data/strokes.json',
+  ...['app', 'answers', 'code', 'keytest', 'media', 'merge', 'sections', 'session', 'sounds', 'srs', 'store', 'sync', 'ui', 'words'].map(f => `js/${f}.js`),
+  ...['browse', 'home', 'item', 'kanji', 'lessons', 'practice', 'quiz', 'settings', 'setup', 'words'].map(f => `js/views/${f}.js`),
+  'data/kanji.json', 'data/pitch.json', 'data/sentences.json', 'data/strokes.json', 'data/words.json',
   'fonts/klee.woff2', 'fonts/alegreya-regular.woff2', 'fonts/alegreya-medium.woff2', 'fonts/alegreya-bold.woff2', 'fonts/alegreya-extrabold.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
@@ -82,7 +82,7 @@ async function remind() {
   const now = Date.now() / 1000, n = items.filter(r => r.s >= 1 && r.s < 9 && r.a && r.a <= now).length;
   try { n ? await self.navigator.setAppBadge?.(n) : await self.navigator.clearAppBadge?.(); } catch { /* the number on the icon is a nicety */ }
   const open = await self.clients.matchAll({ type: 'window' });
-  if (n && !open.some(c => c.visibilityState === 'visible')) await self.registration.showNotification(`${n} ${n === 1 ? 'review' : 'reviews'} ready`, { tag: 'due', icon: 'icons/icon-192.png', data: './#/reviews' });
+  if (n && !open.some(c => c.visibilityState === 'visible')) await self.registration.showNotification(`${n} ${n === 1 ? 'review' : 'reviews'} ready`, { tag: 'due', icon: 'icons/icon-192.png', data: './#/home' });
 }
 self.addEventListener('periodicsync', e => { if (e.tag === 'due-reviews') e.waitUntil(remind()); });
 self.addEventListener('notificationclick', e => {

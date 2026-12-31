@@ -110,6 +110,14 @@ export function hasWrittenKana(characters, answer, acceptedReadings) {
   return re.test(toHira(answer));
 }
 
+/** The Japanese for an English meaning: the word itself, or its reading in kana. */
+export function checkRecall(word, answer, opts) {
+  const given = answer.trim();
+  if (given && (given === word.c || given === word.alt)) return OK(given, given);
+  if (given && !isKana(given)) return RETRY('Type it in Japanese.');
+  return checkReading(word, given, { ...opts, onInKatakana: false });
+}
+
 /** @param sameKanji for a one-kanji word, that kanji's subject */
 export function checkReading(subject, answer, opts, sameKanji) {
   const given = answer.trim();

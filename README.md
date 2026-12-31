@@ -1,6 +1,9 @@
 # Ishigame
 
-A personal kanji and vocabulary review app that installs from the browser on Android and Windows, works offline, and syncs your progress through a private GitHub repo you own. The lessons are frozen in that private repo, so the app is fully standalone. No lesson content is stored in this public repo.
+A personal Japanese study app that installs from the browser on Android and Windows, works offline, and syncs your progress through a private GitHub repo you own. It's split into sections that share one review schedule, one sync file and one quiz screen:
+
+- **Kanji:** radicals, kanji and the words built from them, level by level. These lessons are frozen in the private repo, and none of their content is stored in this public one.
+- **Vocabulary:** 10,000 of the most common words and the JLPT N5 to N1 lists, from open dictionary data. Reviews go Japanese to English, English to Japanese, and by ear.
 
 ## Set it up
 
@@ -22,6 +25,7 @@ A personal kanji and vocabulary review app that installs from the browser on And
 
 ## Good to know
 
+- Vocabulary uses the device's own Japanese voice, or a recording when the kanji section has one. On Android it's under **Settings > General management > Text-to-speech** or similar. Without a voice, listening questions are skipped.
 - Reviews done offline sync the next time the app is open with a connection.
 - If the same item is reviewed on two offline devices, the later review counts.
 - The GitHub token lasts up to a year. When it ends, the app asks for a new one. Your progress stays on each device in the meantime.
@@ -36,6 +40,9 @@ Plain HTML, CSS and JavaScript with no build step.
 
 | File | What it does |
 |---|---|
+| `js/sections.js` | The list of sections, and how to add one |
+| `js/words.js` | The Vocabulary section: what comes next, and which answers count |
+| `tools/build-words.py` | Makes `data/words.json` and `data/sentences.json` |
 | `js/srs.js` | Stages, timings, unlocks and levelling |
 | `js/answers.js` | Answer checking and the typo options |
 | `js/merge.js`, `js/sync.js` | Combining devices and GitHub sync |
@@ -49,6 +56,7 @@ Plain HTML, CSS and JavaScript with no build step.
 - Typo rules and many options follow [Smouldering Durtles](https://github.com/jerryhcooke/smouldering_durtles), based on Flaming Durtles by Ernst Jan Plugge, Apache License 2.0. `js/answers.js` is a modified port.
 - `data/strokes.json` is from [KanjiVG](https://kanjivg.tagaini.net) by Ulrich Apel, CC BY-SA 3.0, reduced and rounded.
 - `data/pitch.json` is from [Kanjium](https://github.com/mifunetoshiro/kanjium), CC BY-SA 4.0, reduced.
+- `data/words.json` and `data/sentences.json` are made from [JMdict](https://www.edrdg.org/edrdg/licence.html) (EDRDG, CC BY-SA 4.0) through [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), [Jonathan Waller's JLPT lists](http://www.tanos.co.uk/jlpt/) (CC BY) as matched to JMdict by [stephenmk](https://github.com/stephenmk/yomitan-jlpt-vocab) (CC BY-SA 4.0), word frequency from [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer (CC BY-SA 4.0), and sentences from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR). Both files are shared under CC BY-SA 4.0.
 - `data/kanji.json` uses frequency data from [KANJIDIC](https://www.edrdg.org/edrdg/licence.html) (EDRDG), with JLPT and school grades as compiled in Smouldering Durtles.
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT.
 - Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans, SIL Open Font License. Cut down to the characters used here.

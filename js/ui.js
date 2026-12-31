@@ -1,7 +1,7 @@
 // Small helpers for building screens. All text goes in as text, never as HTML.
 import { state, granted } from './store.js';
 
-export const VERSION = '1.6.0'; // the same as in sw.js
+export const VERSION = '2.0.0'; // the same as in sw.js
 import { toKata } from './answers.js';
 
 export function h(tag, props, ...kids) {
@@ -41,8 +41,8 @@ const ICONS = {
 };
 export const icon = name => svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] }));
 
-export const TYPE_NAME = { r: 'Radical', k: 'Kanji', v: 'Vocabulary', n: 'Vocabulary' };
-export const TYPE_CLASS = { r: 'radical', k: 'kanji', v: 'vocab', n: 'vocab' };
+export const TYPE_NAME = { r: 'Radical', k: 'Kanji', v: 'Vocabulary', n: 'Vocabulary', w: 'Word' };
+export const TYPE_CLASS = { r: 'radical', k: 'kanji', v: 'vocab', n: 'vocab', w: 'word' };
 export const mainMeaning = s => (s.m.find(m => m[1]) ?? s.m[0])?.[0] ?? '';
 export const mainReading = s => { const r = s.r.find(r => r[1]) ?? s.r[0]; return r ? showReading(r) : ''; };
 export const showReading = r => (state.settings.onInKatakanaDisplay && r[3] === 'o' ? toKata(r[0]) : r[0]);
@@ -64,8 +64,8 @@ export function squares(s) {
 /** One square of the manuscript sheet. */
 export function cell(s, { sub = false } = {}) {
   const r = state.recs.get(s.id), stage = r?.s ?? -1;
-  const status = !r ? 'locked' : r.pa ? 'passed' : r.st ? 'learning' : 'waiting';
-  const word = { locked: 'locked', passed: 'passed', learning: 'learning', waiting: 'lesson ready' }[status];
+  const status = s.t === 'w' && !r?.st ? 'new' : !r ? 'locked' : r.pa ? 'passed' : r.st ? 'learning' : 'waiting';
+  const word = { new: 'not learned yet', locked: 'locked', passed: 'passed', learning: 'learning', waiting: 'lesson ready' }[status];
   return h(`a.cell.${TYPE_CLASS[s.t]}.${status}`, { href: `#/item/${s.id}`, title: `${mainMeaning(s)}${mainReading(s) ? `, ${mainReading(s)}` : ''}`, 'aria-label': `${s.c || ''} ${mainMeaning(s)}, ${word}` },
     glyph(s), sub && h('span.cell-sub', mainMeaning(s)),
     status === 'learning' && h('span.steps', { 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map(n => h(`i${n <= stage ? '.on' : ''}`))));

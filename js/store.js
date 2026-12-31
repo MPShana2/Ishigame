@@ -2,6 +2,12 @@
 import * as srs from './srs.js';
 import { emptySave, mergeSaves, mergeRecord } from './merge.js';
 
+/** Each section of the app owns a range of item ids: from, up to but not including. Kanji ids are WaniKani's, word ids are JMdict's. */
+export const OWNS = { kanji: [0, 1e6], words: [1e6, 1e7] };
+export const owns = (section, id) => !section || id >= OWNS[section][0] && id < OWNS[section][1];
+/** Where each section keeps its half-finished sessions. */
+export const SLOTS = { kanji: { review: 'session', lesson: 'lessonSession' }, words: { review: 'wordSession', lesson: 'wordLessonSession' } };
+
 const DB = 'ishigame';
 let dbp;
 function open() {
@@ -43,6 +49,7 @@ export const DEFAULTS = {
   ankiMeaning: false, ankiReading: false, backToBack: false, partOrder: 'mixed',
   lessonBatch: 5, lessonOrder: 'level-type', reviewSet: 25, reviewOrder: 'shuffle', levelFirst: false,
   hideTranslations: true, showMnemonics: true, showPitch: true, onInKatakanaDisplay: false,
+  wordsPerDay: 10, wordOrder: 'common', wordLevel: 5, wordFilter: 'all', wordSkip: true, askMeaning: true, askRecall: true, askListening: true,
 };
 /** Settings that belong to this device only. */
 /** Saved settings on top of the defaults. An older version called the set size `reviewMax`. */
@@ -54,9 +61,9 @@ function readSettings(values, u) {
 export const LOCAL_DEFAULTS = { theme: 'auto', quizLook: 'calm', kanjiFont: 'klee', textSize: 100, autoplay: true, voice: 'random', keepAudio: true, haptics: false, remind: false };
 
 export const state = {
-  subjects: new Map(), recs: new Map(), notes: new Map(), byLevel: new Map(), systems: srs.DEFAULT_SYSTEMS,
+  subjects: new Map(), words: new Map(), recs: new Map(), notes: new Map(), byLevel: new Map(), systems: srs.DEFAULT_SYSTEMS,
   level: 1, topLevel: 1, settings: { ...DEFAULTS }, local: { ...LOCAL_DEFAULTS },
-  head: null, settingsU: 0, gh: null, content: null, session: null, lessonSession: null, device: '',
+  head: null, settingsU: 0, gh: null, content: null, session: null, lessonSession: null, wordSession: null, wordLessonSession: null, device: '',
 };
 
 const listeners = new Set();
@@ -64,10 +71,12 @@ export const onChange = fn => { listeners.add(fn); return () => listeners.delete
 const emit = what => { for (const fn of [...listeners]) fn(what); };
 
 export const now = () => Math.floor(Date.now() / 1000);
+/** Any item, whichever section it belongs to. */
+export const find = id => state.subjects.get(id) ?? state.words.get(id);
 export const sysOf = s => state.systems[s.y] ?? state.systems[1] ?? srs.DEFAULT_SYSTEMS[1];
 export const granted = () => state.content?.granted ?? Math.max(1, state.topLevel);
 
-const META = ['head', 'settings', 'local', 'gh', 'content', 'systems', 'session', 'lessonSession', 'device'];
+const META = ['head', 'settings', 'local', 'gh', 'content', 'systems', ...Object.values(SLOTS).flatMap(s => Object.values(s)), 'device'];
 export async function load() {
   await readDisk();
   if (!state.device) { state.device = crypto.randomUUID().slice(0, 8); await idb.put('meta', state.device, 'device'); }
@@ -89,7 +98,7 @@ async function readDisk() {
   state.settings = readSettings(got.settings?.values, got.settings?.u);
   state.settingsU = got.settings?.u ?? 0;
   state.local = { ...LOCAL_DEFAULTS, ...got.local };
-  for (const k of ['gh', 'content', 'session', 'lessonSession']) state[k] = got[k] ?? null;
+  for (const k of ['gh', 'content', ...Object.values(SLOTS).flatMap(s => Object.values(s))]) state[k] = got[k] ?? null;
   state.systems = got.systems ?? srs.DEFAULT_SYSTEMS;
   state.device = got.device ?? '';
   recomputeLevel();
@@ -110,6 +119,8 @@ if (bus) bus.onmessage = e => {
   heard = setTimeout(reread, 120);
 };
 
+let subjectsChanged = () => {};
+export const onSubjects = fn => { subjectsChanged = fn; };
 function setSubjects(list) {
   state.subjects = new Map(list.map(s => [s.id, s]));
   state.byLevel = new Map();
@@ -119,13 +130,14 @@ function setSubjects(list) {
     state.byLevel.get(s.l)[s.t === 'n' ? 'v' : s.t].push(s);
   }
   state.topLevel = Math.max(1, ...state.byLevel.keys());
+  subjectsChanged();
 }
 
 const recomputeLevel = () => { state.level = srs.computeLevel(Math.min(state.head.base, state.topLevel), state.topLevel, state.byLevel, state.recs); };
 
 export const saveMeta = async (key, value) => { touch(); state[key] = value; await idb.put('meta', value, key); tell(); };
 const saveHead = async () => { touch(); await idb.put('meta', state.head, 'head'); tell(); };
-const clearSessions = async () => { await saveMeta('session', null); await saveMeta('lessonSession', null); };
+const clearSessions = async section => { for (const [key, slots] of Object.entries(SLOTS)) if (!section || key === section) for (const slot of Object.values(slots)) await saveMeta(slot, null); };
 
 export async function setSetting(key, value) {
   touch(); state.settings[key] = value; state.settingsU = Math.max(now(), state.settingsU + 1);
@@ -140,13 +152,13 @@ export async function setLocal(key, value) {
   emit('local');
 }
 
-/* ---------- queues ---------- */
-const allowed = s => s && s.l <= granted();
+/* ---------- queues: `section` narrows each of these to one part of the app ---------- */
+const allowed = s => s && s.l <= granted(); // words have no level, so they always pass
 
-export function dueReviews(t = now()) {
+export function dueReviews(section, t = now()) {
   if (state.head.vac) return [];
   const out = [];
-  for (const [id, r] of state.recs) if (r.s >= 1 && r.s < 9 && r.a && r.a <= t && allowed(state.subjects.get(id))) out.push(id);
+  for (const [id, r] of state.recs) if (r.s >= 1 && r.s < 9 && r.a && r.a <= t && owns(section, id) && allowed(find(id))) out.push(id);
   return out;
 }
 export function waitingLessons() {
@@ -168,44 +180,45 @@ export function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = 
 /** Is this item still waiting to be answered in a session of this kind? */
 export function stillWanted(type, id) {
   const r = state.recs.get(id);
-  if (!r || !allowed(state.subjects.get(id)) || state.head.vac) return false;
+  if (!allowed(find(id)) || state.head.vac) return false;
+  if (!r) return type === 'lesson' && !state.subjects.has(id); // words need no unlocking
   return type === 'lesson' ? r.s === 0 && !r.st : r.s >= 1 && r.s < 9 && r.a > 0 && r.a <= now();
 }
 
-export function orderedReviews() {
-  const ids = shuffle(dueReviews()), S = id => state.subjects.get(id), R = id => state.recs.get(id);
-  const by = { level: (a, b) => S(a).l - S(b).l, stage: (a, b) => R(a).s - R(b).s, type: (a, b) => TYPE_ORDER[S(a).t] - TYPE_ORDER[S(b).t], oldest: (a, b) => R(a).a - R(b).a }[state.settings.reviewOrder];
+export function orderedReviews(section) {
+  const ids = shuffle(dueReviews(section)), S = find, R = id => state.recs.get(id);
+  const by = { level: (a, b) => S(a).l - S(b).l || (section === 'words' ? S(a).p - S(b).p : 0), stage: (a, b) => R(a).s - R(b).s, type: (a, b) => TYPE_ORDER[S(a).t] - TYPE_ORDER[S(b).t], oldest: (a, b) => R(a).a - R(b).a }[state.settings.reviewOrder];
   if (by) ids.sort(by);
-  if (state.settings.levelFirst) { const first = id => (S(id).l === state.level && S(id).t !== 'v' && S(id).t !== 'n' && !R(id).pa ? 0 : 1); ids.sort((a, b) => first(a) - first(b)); }
+  if (state.settings.levelFirst && section !== 'words') { const first = id => (S(id).l === state.level && S(id).t !== 'v' && S(id).t !== 'n' && !R(id).pa ? 0 : 1); ids.sort((a, b) => first(a) - first(b)); }
   return state.settings.reviewSet ? ids.slice(0, state.settings.reviewSet) : ids;
 }
 
 /** Reviews opening in each coming hour: [{t, n}], first entry is what's ready now. */
-export function forecast(hours) {
+export function forecast(hours, section) {
   const t0 = Math.floor(now() / 3600) * 3600, counts = Array(hours + 1).fill(0);
   if (!state.head.vac) for (const [id, r] of state.recs) {
-    if (r.s < 1 || r.s >= 9 || !r.a || !allowed(state.subjects.get(id))) continue;
+    if (r.s < 1 || r.s >= 9 || !r.a || !owns(section, id) || !allowed(find(id))) continue;
     const i = r.a <= now() ? 0 : Math.ceil((r.a - t0) / 3600);
     if (i <= hours) counts[i]++;
   }
   return counts.map((n, i) => ({ t: t0 + i * 3600, n }));
 }
-export function nextReviewTime() {
+export function nextReviewTime(section) {
   let best = 0;
-  if (!state.head.vac) for (const [id, r] of state.recs) if (r.s >= 1 && r.s < 9 && r.a && allowed(state.subjects.get(id)) && (!best || r.a < best)) best = r.a;
+  if (!state.head.vac) for (const [id, r] of state.recs) if (r.s >= 1 && r.s < 9 && r.a && owns(section, id) && allowed(find(id)) && (!best || r.a < best)) best = r.a;
   return best;
 }
-export function stageCounts() {
+export function stageCounts(section) {
   const c = Array(10).fill(0);
-  for (const [id, r] of state.recs) if (state.subjects.has(id) && (r.st || r.s)) c[r.s]++;
+  for (const [id, r] of state.recs) if (owns(section, id) && find(id) && (r.st || r.s)) c[r.s]++;
   return c;
 }
 /** Started items you keep missing, worst first. */
-export function troubleItems(limit = 12) {
+export function troubleItems(limit = 12, section) {
   const out = [];
   for (const [id, r] of state.recs) {
     const right = r.mc + r.rc, wrong = r.mw + r.rw;
-    if (r.s < 1 || r.s > 4 || wrong < 2 || !state.subjects.has(id)) continue;
+    if (r.s < 1 || r.s > 4 || wrong < 2 || !owns(section, id) || !find(id)) continue;
     const pct = right / (right + wrong);
     if (pct < 0.75) out.push({ id, pct });
   }
@@ -338,16 +351,18 @@ async function replaceSave(save, from = 'progress') {
 }
 
 /**
- * Start over. Everything below `level` is marked as already known.
+ * Start over, in one section or (with none given) everywhere. Kanji levels below `level` are marked as already known.
  * A new epoch makes every other device adopt this start instead of merging old progress back in.
  */
-export async function startFresh(level = 1) {
-  const save = emptySave(), t = now();
-  save.epoch = t; save.base = level;
+export async function startFresh(level = 1, section) {
+  const t = now(), save = section ? { ...exportSave(), items: {} } : emptySave();
+  save.epoch = Math.max(t, state.head.epoch + 1);
+  if (section) for (const [id, r] of state.recs) if (!owns(section, id)) save.items[id] = r;
+  if (section !== 'words') save.base = level;
   save.settings = { values: { ...state.settings }, u: state.settingsU };
-  for (const s of state.subjects.values()) if (s.l < level) save.items[s.id] = { ...srs.newRecord(t), s: 9, st: t, pa: t, bu: t };
+  if (section !== 'words') for (const s of state.subjects.values()) if (s.l < level) save.items[s.id] = { ...srs.newRecord(t), s: 9, st: t, pa: t, bu: t };
   save.notes = Object.fromEntries(state.notes);
-  await clearSessions();
+  await clearSessions(section);
   await replaceSave(save);
 }
 

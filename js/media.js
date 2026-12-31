@@ -10,6 +10,18 @@ export const data = name => (cache[name] ??= fetch(`data/${name}.json`).then(r =
 /* ---------- audio ---------- */
 let player = null, turn = 0;
 globalThis.speechSynthesis?.getVoices(); // the first call only starts loading the list
+const jaVoice = () => globalThis.speechSynthesis?.getVoices().find(v => v.lang.startsWith('ja'));
+/** Whether this device can read Japanese aloud by itself. */
+export const canSpeak = () => !!jaVoice();
+/** Read any Japanese text aloud. False when the device has no voice for it. */
+export function say(text) {
+  const voice = jaVoice();
+  if (!voice || !text) return false;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ja-JP'; u.voice = voice;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  return true;
+}
 function choose(list, reading) {
   let pool = list;
   if (reading) { const same = pool.filter(a => toHira(a[1]) === toHira(reading)); if (same.length) pool = same; }
@@ -33,7 +45,7 @@ export async function playWord(subject, detail, reading, quiet = false) {
     try {
       const own = await idb.get('audio', pick[0]);
       if (!own && quiet && navigator.connection?.type === 'cellular') throw new Error('audio'); // a level is several megabytes, so don't fetch one unasked on mobile data
-      const blob = own ?? await audioBlob(pick[0], subject.l);
+      const blob = own ?? await audioBlob(pick[0], detail.audioLevel ?? subject.l);
       if (mine !== turn) return; // another word was played while this one was loading
       const sound = player = new Audio(URL.createObjectURL(blob));
       sound.onended = sound.onpause = () => URL.revokeObjectURL(sound.src);
@@ -42,9 +54,8 @@ export async function playWord(subject, detail, reading, quiet = false) {
     } catch { if (mine !== turn) return; /* offline and not saved: fall through to the device's own voice */ }
   }
   const text = reading || subject.r.find(r => r[1])?.[0] || subject.c;
-  const voice = globalThis.speechSynthesis?.getVoices().find(v => v.lang.startsWith('ja'));
-  if (voice && text) { const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.voice = voice; speechSynthesis.cancel(); speechSynthesis.speak(u); return; }
-  if (!quiet) toast('No sound saved for this word. It will play when you’re online.');
+  if (say(text)) return;
+  if (!quiet) toast(subject.t === 'w' ? 'This device has no Japanese voice. Add one in its text-to-speech settings.' : 'No sound saved for this word. It will play when you’re online.', { ms: 5000 });
 }
 export const soundButton = (subject, detail, reading) => h('button.round', { type: 'button', 'aria-label': `Play ${reading}`, onmousedown: e => e.preventDefault(), onclick: () => playWord(subject, detail, reading) }, icon('sound'));
 

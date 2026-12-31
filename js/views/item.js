@@ -4,6 +4,7 @@ import { STAGE_NAMES, setStage, newRecord } from '../srs.js';
 import { h, squares, sheet, rich, meanings, showReading, TYPE_NAME, TYPE_CLASS, mainMeaning, until, dateText, dialog, toast, plural, icon } from '../ui.js';
 import { soundButton, strokes, pitch, kanjiFacts, say, canSpeak } from '../media.js';
 import * as words from '../words.js';
+import { sentence } from '../furigana.js';
 
 const later = (promise, wrap = x => x) => { const slot = h('div.slot'); promise.then(el => { el ? slot.replaceWith(wrap(el)) : slot.remove(); }); return slot; };
 const section = (title, ...kids) => h('section.info', h('h3', title), kids);
@@ -44,7 +45,7 @@ function readingGroups(s) {
   }));
 }
 
-const sentences = d => section('Sentences', h('ul.sentences', d.ex.map(([ja, en]) => h('li', h('div.sentence', h('p', { lang: 'ja' }, ja), canSpeak() && h('button.round', { type: 'button', 'aria-label': 'Play sentence', onclick: () => say(ja) }, icon('sound'))),
+const sentences = d => section('Sentences', h('ul.sentences', d.ex.map(([ja, en, marked]) => h('li', h('div.sentence', sentence(marked ?? ja), canSpeak() && h('button.round', { type: 'button', 'aria-label': 'Play sentence', onclick: () => say(ja) }, icon('sound'))),
   state.settings.hideTranslations ? h('details', h('summary', 'Translation'), h('p', en)) : h('p.quiet', en)))));
 
 /** The same, for a word from the Vocabulary section. */

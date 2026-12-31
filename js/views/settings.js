@@ -8,6 +8,7 @@ import { githubForm } from './setup.js';
 import { saveSounds, uploadSounds } from '../sounds.js';
 import { SECTIONS } from '../sections.js';
 import { canSpeak, say } from '../media.js';
+import { sentence } from '../furigana.js';
 import { h, dialog, toast, plural, dateText, clock, VERSION } from '../ui.js';
 
 const toggle = (get, set) => (key, label, hint) => h('label.tick', h('input', { type: 'checkbox', checked: !!get()[key], onchange: e => set(key, e.target.checked) }), h('span', label, hint && h('span.quiet', hint)));
@@ -150,6 +151,20 @@ function wordsGroup() {
   return el;
 }
 
+/** How example sentences show the readings of their kanji, with a sentence to try it on. */
+function furiganaGroup() {
+  const sample = h('div.sample');
+  const from = C('furiganaFrom', 'A kanji counts as studied', [['started', 'After its lesson'], ['passed', 'When it reaches Guru']], 'Goes by your progress in the kanji section.');
+  const learned = T('furiganaWords', 'Leave readings off words I’ve learned too', 'For example 学校, once you’ve learned it as a word, even if you haven’t studied 校.');
+  const draw = () => {
+    from.hidden = learned.hidden = state.settings.furigana !== 'new';
+    sample.replaceChildren(sentence('{私|わたし#s3nq}は{毎|まい;日|にち#wohc}{学|がっ;校|こう#pv4a}で{日|に;本|ほん;語|ご#ve1e}を{勉|べん;強|きょう#wf6m}する。'));
+  };
+  const el = group('Furigana', C('furigana', 'Show readings above kanji', [['new', 'Only on kanji I haven’t studied'], ['always', 'On every kanji'], ['tap', 'Only when I tap a sentence'], ['never', 'Never']], 'In example sentences. Tapping a sentence shows or hides its readings, unless this is set to Never.'), from, learned, h('div', h('p.quiet', 'With your settings and progress:'), sample));
+  el.addEventListener('change', () => queueMicrotask(draw)); draw();
+  return el;
+}
+
 export function settingsView(install, open) {
   const vocabulary = wordsGroup();
   if (open === 'words') { vocabulary.open = true; setTimeout(() => vocabulary.scrollIntoView({ block: 'start' })); }
@@ -179,6 +194,7 @@ export function settingsView(install, open) {
       C('reviewSet', 'Reviews in a set', [[10, '10'], [15, '15'], [25, '25'], [50, '50'], [100, '100'], [0, 'All of them at once']], 'A short set has an end in sight, with a natural place to rest.'), C('reviewOrder', 'Review order', [['shuffle', 'Shuffled'], ['level', 'Lowest level or most common first'], ['stage', 'Lowest stage first'], ['type', 'Radicals, kanji, words'], ['oldest', 'Longest waiting first']]),
       T('backToBack', 'Ask an item’s questions back to back'),
       h('fieldset', h('legend', 'Flashcard mode'), h('p.quiet', 'See the answer and mark yourself, with no typing.'), T('ankiMeaning', 'For meanings'), T('ankiReading', 'For readings'))),
+    furiganaGroup(),
     group('Item details', T('showMnemonics', 'Show mnemonics'), T('hideTranslations', 'Hide sentence translations until tapped'), T('showPitch', 'Show pitch accent'), T('onInKatakanaDisplay', 'Show on’yomi in katakana')),
     group('Sound', audioGroup()),
     group('Look', LC('theme', 'Theme', [['auto', 'Match the device'], ['light', 'Light'], ['dark', 'Dark']]), LC('quizLook', 'Question background', [['calm', 'Calm'], ['colour', 'Full colour']], 'Calm keeps the item’s colour to one band, which is easier on the eyes over a long session.'), LC('kanjiFont', 'Kanji style', [['klee', 'Textbook'], ['system', 'This device’s own'], ['mincho', 'Printed'], ['random', 'A different one each question']]), LC('textSize', 'Text size', [[90, 'Small'], [100, 'Normal'], [112, 'Large'], [125, 'Very large']])),
@@ -196,5 +212,5 @@ export function settingsView(install, open) {
       h('p', `Version ${VERSION}, with ${state.words.size.toLocaleString()} words`), state.update && h('button', { type: 'button', onclick: state.update }, 'Update to the new version'),
       h('p', 'Lessons and recordings are a private snapshot, saved for personal study. Ishigame is a standalone app.'),
       h('p', 'Typo rules and many of the options follow Smouldering Durtles (github.com/jerryhcooke/smouldering_durtles), based on Flaming Durtles by Ernst Jan Plugge (Apache License 2.0).'),
-      h('p', 'Stroke order: KanjiVG by Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Kanji data: KANJIDIC by EDRDG. Words: JMdict by EDRDG (CC BY-SA 4.0), JLPT lists by Jonathan Waller (CC BY), word frequency from wordfreq by Robyn Speer (CC BY-SA 4.0), example sentences from Tatoeba (CC BY 2.0 FR). Kana typing: bundled kana library. Fonts: Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans (SIL Open Font License).')));
+      h('p', 'Stroke order: KanjiVG by Ulrich Apel (CC BY-SA 3.0). Pitch accent: Kanjium by mifunetoshiro (CC BY-SA 4.0). Kanji data: KANJIDIC by EDRDG. Words: JMdict by EDRDG (CC BY-SA 4.0), JLPT lists by Jonathan Waller (CC BY), word frequency from wordfreq by Robyn Speer (CC BY-SA 4.0), example sentences and their word index from Tatoeba (CC BY 2.0 FR), readings split by JmdictFurigana (CC BY-SA 4.0). Kana typing: bundled kana library. Fonts: Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans (SIL Open Font License).')));
 }

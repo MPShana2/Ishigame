@@ -50,6 +50,7 @@ export const DEFAULTS = {
   lessonBatch: 5, lessonOrder: 'level-type', reviewSet: 25, reviewOrder: 'shuffle', levelFirst: false,
   hideTranslations: true, showMnemonics: true, showPitch: true, onInKatakanaDisplay: false,
   wordsPerDay: 10, wordOrder: 'common', wordLevel: 5, wordFilter: 'all', wordSkip: true, askMeaning: true, askRecall: true, askListening: true,
+  furigana: 'new', furiganaFrom: 'started', furiganaWords: true,
 };
 /** Settings that belong to this device only. */
 /** Saved settings on top of the defaults. An older version called the set size `reviewMax`. */

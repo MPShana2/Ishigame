@@ -2,6 +2,7 @@
 // The list is data/words.json, made by tools/build-words.py from open dictionary data.
 import { state, idb, onSubjects } from './store.js';
 import { clean, toHira, checkMeaning } from './answers.js';
+import { plain } from './furigana.js';
 
 /** Loads the list. Each word looks like any other item, with a few extras: j (JLPT level), f (place by how common), alt, senses, pos. */
 export async function load() {
@@ -34,6 +35,9 @@ function twinMap() {
   return twins;
 }
 export const twin = w => twinMap().get(w.id);
+/** Your progress with a kanji, and with a word here or in the kanji section. For deciding whether to show its reading. */
+export const kanjiRecord = c => { twinMap(); return state.recs.get(passedKanji.get(c)); };
+export const wordRecords = id => { const w = state.words.get(id); return [state.recs.get(id), w && state.recs.get(twin(w)?.id)]; };
 export const kanjiIn = w => { twinMap(); return [...new Set(w.c)].map(c => passedKanji.get(c)).filter(Boolean).map(id => state.subjects.get(id)); };
 const readable = w => { twinMap(); return [...w.c].every(c => !KANJI.test(c) || c === '々' || state.recs.get(passedKanji.get(c))?.pa); };
 
@@ -130,5 +134,5 @@ let sentences = null;
 export async function detail(w) {
   sentences ??= fetch('data/sentences.json').then(r => r.json()).catch(() => { sentences = null; return {}; });
   const t = twin(w), recorded = t && await idb.get('details', t.id); // the kanji section may have real recordings of it
-  return { id: w.id, mm: '', mh: '', rm: '', rh: '', url: '', au: recorded?.au ?? [], audioLevel: t?.l, pos: kinds(w), ex: (await sentences)[w.id] ?? [] };
+  return { id: w.id, mm: '', mh: '', rm: '', rh: '', url: '', au: recorded?.au ?? [], audioLevel: t?.l, pos: kinds(w), ex: ((await sentences)[w.id] ?? []).map(([ja, en]) => [plain(ja), en, ja]) };
 }

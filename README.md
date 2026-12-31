@@ -42,7 +42,8 @@ Plain HTML, CSS and JavaScript with no build step.
 |---|---|
 | `js/sections.js` | The list of sections, and how to add one |
 | `js/words.js` | The Vocabulary section: what comes next, and which answers count |
-| `tools/build-words.py` | Makes `data/words.json` and `data/sentences.json` |
+| `js/furigana.js` | Readings above kanji you haven't studied |
+| `tools/build-words.py`, `tools/furigana.py` | Make `data/words.json` and `data/sentences.json` |
 | `js/srs.js` | Stages, timings, unlocks and levelling |
 | `js/answers.js` | Answer checking and the typo options |
 | `js/merge.js`, `js/sync.js` | Combining devices and GitHub sync |
@@ -56,7 +57,7 @@ Plain HTML, CSS and JavaScript with no build step.
 - Typo rules and many options follow [Smouldering Durtles](https://github.com/jerryhcooke/smouldering_durtles), based on Flaming Durtles by Ernst Jan Plugge, Apache License 2.0. `js/answers.js` is a modified port.
 - `data/strokes.json` is from [KanjiVG](https://kanjivg.tagaini.net) by Ulrich Apel, CC BY-SA 3.0, reduced and rounded.
 - `data/pitch.json` is from [Kanjium](https://github.com/mifunetoshiro/kanjium), CC BY-SA 4.0, reduced.
-- `data/words.json` and `data/sentences.json` are made from [JMdict](https://www.edrdg.org/edrdg/licence.html) (EDRDG, CC BY-SA 4.0) through [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), [Jonathan Waller's JLPT lists](http://www.tanos.co.uk/jlpt/) (CC BY) as matched to JMdict by [stephenmk](https://github.com/stephenmk/yomitan-jlpt-vocab) (CC BY-SA 4.0), word frequency from [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer (CC BY-SA 4.0), and sentences from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR). Both files are shared under CC BY-SA 4.0.
+- `data/words.json` and `data/sentences.json` are made from [JMdict](https://www.edrdg.org/edrdg/licence.html) (EDRDG, CC BY-SA 4.0) through [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), [Jonathan Waller's JLPT lists](http://www.tanos.co.uk/jlpt/) (CC BY) as matched to JMdict by [stephenmk](https://github.com/stephenmk/yomitan-jlpt-vocab) (CC BY-SA 4.0), word frequency from [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer (CC BY-SA 4.0), and sentences from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR). Their readings come from Tatoeba's word index, split between the kanji with [JmdictFurigana](https://github.com/Doublevil/JmdictFurigana) (CC BY-SA 4.0). Both files are shared under CC BY-SA 4.0.
 - `data/kanji.json` uses frequency data from [KANJIDIC](https://www.edrdg.org/edrdg/licence.html) (EDRDG), with JLPT and school grades as compiled in Smouldering Durtles.
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT.
 - Klee One, Shippori Mincho, Yuji Syuku and Alegreya Sans, SIL Open Font License. Cut down to the characters used here.

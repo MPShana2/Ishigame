@@ -1,21 +1,24 @@
 """Builds data/words.json and data/sentences.json for the Vocabulary section.
 
-    python3 tools/build-words.py JMDICT.json JLPT_FOLDER large_ja.msgpack.gz data/
+    python3 tools/build-words.py JMDICT.json JLPT_FOLDER large_ja.msgpack.gz data/ examples.utf JmdictFurigana.json kanjidic2-en.json
 
   JMDICT.json          jmdict-examples-eng-*.json from github.com/scriptin/jmdict-simplified (EDRDG, CC BY-SA 4.0;
                        its example sentences are from Tatoeba, CC BY 2.0 FR)
   JLPT_FOLDER          original_data/ from github.com/stephenmk/yomitan-jlpt-vocab (Jonathan Waller's lists, CC BY)
   large_ja.msgpack.gz  from the Python package wordfreq (CC BY-SA 4.0). Needs `pip install msgpack`.
 
+  The last three, and what else furigana.py needs, are described there. kanjidic2-en-*.json comes with jmdict-simplified.
+
 words.json holds rows of [id, word, readings, senses, kinds, JLPT level or 0, place by how common it is or 0, other writing].
-Ids are JMdict's own, so they stay the same when the list is rebuilt and nobody's progress moves to another word.
+Ids are JMdict's own, so they stay the same when the list is rebuilt and nobody's progress moves to another word. sentences.json holds {id: [[Japanese with its readings marked, English]]}.
 """
 import csv, gzip, json, re, sys
 from pathlib import Path
 import msgpack
+from furigana import Furigana, has_kanji, plain, to_hira
 
 COMMON = 10000
-jmdict, jlpt_dir, freq_file, out = sys.argv[1:5]
+jmdict, jlpt_dir, freq_file, out, index_file, splits_file, kanjidic_file = sys.argv[1:8]
 words = {w['id']: w for w in json.load(open(jmdict, encoding='utf-8'))['words']}
 
 freq = {}
@@ -138,7 +141,13 @@ def gloss_list(senses):
 
 
 GRIM = re.compile('殺|死|自殺|レイプ|セックス|売春|麻薬|ナチ|虐')
-sentences, rows = {}, []
+sentences, rows, unsure = {}, [], 0
+taught = {}
+for e in keep:
+    for r in e['r']:
+        for c in (e['c'], e['alt']):
+            if c: taught.setdefault((c, to_hira(r)), e['id'])
+furigana = Furigana(index_file, splits_file, kanjidic_file, words, taught)
 for e in keep:
     g = gloss_list(e['senses']) or ['; '.join(x['text'] for x in e['senses'][0]['gloss'][:3])]
     rows.append([e['id'], e['c'], '|'.join(e['r']), g, ','.join(e['pos'][:3]), e['level'], e.get('rank', 0), e['alt']])
@@ -146,11 +155,16 @@ for e in keep:
     for i, s in enumerate(e['senses'][:4]):
         for x in s.get('examples') or []:
             t = {q['lang']: q['text'] for q in x['sentences']}
-            if 'jpn' in t and 'eng' in t and 5 <= len(t['jpn']) <= 48 and (not GRIM.search(t['jpn']) or GRIM.search(e['c'])): found.append((i, abs(len(t['jpn']) - 16), t['jpn'], t['eng']))
-    if found: sentences[e['id']] = [list(x[2:]) for x in sorted(found)[:2]]  # the main meaning first
+            if 'jpn' in t and 'eng' in t and 5 <= len(t['jpn']) <= 48 and (not GRIM.search(t['jpn']) or GRIM.search(e['c'])):
+                marked, sure = furigana.mark(t['jpn'])
+                if not has_kanji(re.sub(r'\{[^}]*\}', '', marked)): found.append((not sure, i, abs(len(t['jpn']) - 16), marked, t['eng']))
+    found.sort()
+    if found and not found[0][0]: found = [x for x in found if not x[0]]  # leave out guessed readings where there's a choice
+    unsure += sum(x[0] for x in found[:2])
+    if found: sentences[e['id']] = [list(x[3:]) for x in found[:2]]  # the main meaning first
 
 out = Path(out)
 line = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':'))
 (out / 'words.json').write_text('[\n' + ',\n'.join(map(line, rows)) + '\n]\n', encoding='utf-8')
 (out / 'sentences.json').write_text('{\n' + ',\n'.join(f'"{k}":{line(v)}' for k, v in sentences.items()) + '\n}\n', encoding='utf-8')
-print(len(rows), 'words,', len(ranked), 'ranked,', sum(1 for e in keep if e['level']), 'on a JLPT list,', len(sentences), 'with sentences')
+print(len(rows), 'words,', len(ranked), 'ranked,', sum(1 for e in keep if e['level']), 'on a JLPT list,', len(sentences), 'with sentences,', sum(map(len, sentences.values())), 'in all,', unsure, 'of them with readings the index couldn’t confirm')

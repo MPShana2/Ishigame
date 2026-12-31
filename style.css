@@ -222,6 +222,12 @@ mark { background: none; color: inherit; font-weight: 700; border-bottom: 2px so
 .facts { display: flex; gap: .4rem 2rem; flex-wrap: wrap; } .facts dt { color: var(--quiet); font-size: .9rem; } .facts dd { font-weight: 700; }
 .outside { display: flex; gap: 1.4rem; flex-wrap: wrap; }
 
+/* ---- readings above kanji ---- */
+rt { font-size: .5em; color: var(--quiet); user-select: none; -webkit-user-select: none; }
+[data-furigana=none] rt, [data-furigana=new] .known rt { display: none; }
+.sentences p[data-furigana] { line-height: 2.05; } .can-tap { cursor: pointer; border-radius: 4px; }
+.sample p { font-size: 1.4rem; line-height: 2.05; }
+
 /* ---- lessons ---- */
 .lesson { padding-top: 0; } .lesson .quiz-top { padding-inline: 0; }
 .lesson-strip { display: flex; gap: 1px; overflow-x: auto; } .lesson-strip button { --c: var(--r); flex: 1; min-width: 3rem; min-height: 2.9rem; padding: .2rem .5rem; background: none; color: var(--quiet); border: 0; border-bottom: 3px solid var(--rule); border-radius: 0; font-size: 1.2rem; font-weight: 400; } .lesson-strip .kanji { --c: var(--k); } .lesson-strip .vocab { --c: var(--v); } .lesson-strip .word { --c: var(--w); } .lesson-strip [aria-current] { color: var(--c); border-color: var(--c); }

@@ -1,6 +1,7 @@
 import * as store from '../store.js';
 import { state } from '../store.js';
 import * as words from '../words.js';
+import * as course from '../course.js';
 import { h, plural } from '../ui.js';
 import { startBlock, breakBanner, forecast, stages, troubleSpots } from './home.js';
 import { longSheet } from './browse.js';
@@ -17,15 +18,23 @@ function listRow(name, href, list) {
 export const jlptRows = () => h('ul.lists', [5, 4, 3, 2, 1].map(n => listRow(`N${n}`, `#/list/n${n}`, words.jlptList(n))));
 export const commonRows = () => h('ul.lists', THOUSANDS.map(i => listRow(nth(i), `#/list/${i + 1}`, words.commonList(i * 1000 + 1, (i + 1) * 1000))));
 
+/** One list for each lesson that has words. */
+const withWords = () => course.everyLesson().filter(l => l.part.words?.length);
+const wordsIn = part => part.words.map(w => state.words.get(w.id)).filter(Boolean);
+export const lessonRows = () => h('ul.lists.wide', withWords().map(({ c, part }) => listRow(part.name, `#/list/${c.id}-${part.id}`, wordsIn(part))));
+export const hasLessonWords = () => withWords().length > 0;
+
 /** The vocabulary section's own page. */
 export function wordsView() {
   if (!state.words.size) return missing();
   const S = state.settings, today = words.learnedToday(), left = words.queue().length, done = S.wordsPerDay && today >= S.wordsPerDay && left > 0;
+  const ahead = S.wordLessons && course.wordsSoFar().some(id => !state.recs.get(id)?.st);
   const order = S.wordOrder === 'jlpt' ? `JLPT order, from N${S.wordLevel}` : 'Most common first';
   return h('main.page.home',
     h('header.top', h('h1', 'Vocabulary'), h('a', { href: '#/browse?in=words' }, 'All words')),
     h('div.col', state.head.vac ? breakBanner() : startBlock('words'),
-      !state.head.vac && h('p.quiet', done ? [`You’ve learned today’s ${plural(today, 'new word')}. `, h('a', { href: '#/lessons/words?more=1' }, 'Learn a few more')] : !left ? 'You’ve started every word in this list. Pick another in Settings.' : [`${order}. `, h('a', { href: '#/settings?open=words' }, 'Change')]),
+      !state.head.vac && h('p.quiet', done ? [`You’ve learned today’s ${plural(today, 'new word')}. `, h('a', { href: '#/lessons/words?more=1' }, 'Learn a few more')] : !left ? 'You’ve started every word in this list. Pick another in Settings.' : [`${ahead ? `Words from your lessons first, then ${order.replace(/^Most/, 'most')}` : order}. `, h('a', { href: '#/settings?open=words' }, 'Change')]),
+      hasLessonWords() && h('section', h('h2', 'Words in your lessons'), lessonRows()),
       h('section', h('h2', 'JLPT words passed'), h('p.quiet', 'A word is passed when it reaches Guru. Words passed in the kanji section count too.'), jlptRows())),
     h('div.col', h('section', h('h2', 'Coming up'), forecast('words')), stages('words'), troubleSpots('words')));
 }
@@ -34,6 +43,8 @@ export function wordsView() {
 export function listView(key) {
   const n = Number(/^n([1-5])$/.exec(key)?.[1]), i = Number(key) - 1;
   if (!state.words.size) return missing();
+  const own = withWords().find(l => `${l.c.id}-${l.part.id}` === key);
+  if (own) { const list = wordsIn(own.part), p = words.progress(list); return h('main.page', h('header.pager', h('a', { href: course.address(own.c, own.part) }, own.part.name), h('h1', `Words in ${own.part.name.toLowerCase()}`), h('span')), h('p.quiet', `${plural(p.total, 'word')}, ${p.started.toLocaleString()} started and ${p.passed.toLocaleString()} passed.`), longSheet(list, { sub: true, words: true })); }
   if (!n && !(i >= 0 && i < 10)) return h('main.page', h('h1', 'List not found'), h('a', { href: '#/browse?in=words' }, 'All words'));
   const list = n ? words.jlptList(n).sort((a, b) => (a.f || 1e6) - (b.f || 1e6)) : words.commonList(i * 1000 + 1, (i + 1) * 1000), p = words.progress(list);
   const go = (to, text) => (to ? h('a', { href: `#/list/${to}` }, text) : h('span'));

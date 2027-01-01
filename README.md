@@ -3,6 +3,7 @@
 A personal Japanese study app that installs from the browser on Android and Windows, works offline, and syncs your progress through a private GitHub repo you own. Kanji and Vocabulary share one review schedule, one sync file and one quiz screen:
 
 - **Today:** a daily routine to tick off, the minutes you spend on each part, and links to places to study outside the app.
+- **Lessons:** courses to work through, with words, grammar, a dialogue, practice and self-tests. Their text is in the private repo, and this one only holds the code that shows them. See [Lessons](#lessons).
 - **Kanji:** radicals, kanji and the words built from them, level by level. These lessons are frozen in the private repo, and none of their content is stored in this public one.
 - **Vocabulary:** 10,000 of the most common words and the JLPT N5 to N1 lists, from open dictionary data. Reviews go Japanese to English, English to Japanese, and by ear.
 
@@ -35,6 +36,33 @@ A personal Japanese study app that installs from the browser on Android and Wind
 - If you rename the repo, change `id` in `manifest.webmanifest` to match. It must differ from your other apps', or the browser treats them as one app.
 - Updating the app: upload the changed files, and change `VERSION` in both `sw.js` and `js/ui.js` so devices notice.
 
+## Lessons
+
+Lessons load from `lessons.json` in the private repo, and the app checks for a new version when it opens. Without that file, nothing about lessons shows. A course is a list of weeks, each with one lesson or more:
+
+```json
+{ "app": "ishigame-lessons", "v": 1, "courses": [{
+  "id": "demo", "name": "Demo lessons", "stage": 1, "from": "2030-01-07",
+  "weeks": [{ "id": "w1", "parts": [{
+    "id": "l1", "name": "Lesson 1", "title": "Saying what something is",
+    "tasks": [
+      { "id": "l1-words", "open": "words", "step": "grammar", "text": "Words" },
+      { "id": "l1-grammar", "open": "grammar", "step": "grammar", "text": "Grammar" },
+      { "id": "l1-video", "step": "listen", "text": "A video", "video": "YouTube id" }
+    ],
+    "words": [{ "id": 1467640, "word": "猫", "kana": "ねこ", "meaning": "cat", "group": "Animals", "core": true }],
+    "grammar": [{ "id": "l1-1", "title": "X は Y です", "meaning": "X is Y", "body": ["A paragraph."], "examples": [{ "ja": "{猫|ねこ#vgfs}です。", "en": "It’s a cat." }], "checks": [] }]
+  }] }]
+}] }
+```
+
+- **Tasks** are what gets ticked off. `step` puts one on the Today page under that part of the routine, and `open` names the part of the lesson it opens: `words`, `dialogue`, `grammar`, `practice`, `reading` or `selftest`. A task can also have `book` and `pages`, a `video`, or `"extra": true` if it's optional.
+- **Book pages** can open inside the lesson, if you own the book. Put one picture per page in the private repo, such as `books/my-book/041.webp`, and describe the book in the course: `"books": { "b1": { "name": "My book", "folder": "books/my-book", "last": 300 } }`. Then give a lesson `"book": "b1"`, and any grammar point or practice question a `page`, such as `"41-42"`. A lesson's own `pages` do the same for its `vocabulary`, `dialogue`, `reading` and `notes`. Pages load when opened, then stay on the device.
+- **Questions** go in `checks`, `questions`, `practice` and `selftest`. Each has an `id`, a `type` and a `q`. The types are `choose` (`options`, and `answer` as a position), `order` (`tiles` in the right order), `type` (`answer` and `accept`), `reading` (`ja`, and `answer` in kana) and `say` (`answer`, marked by you). An `order` question can list other right orders in `also`, and practice questions can have a `section` heading. Each kanji in a typed answer can be typed as itself or as its reading.
+- **Japanese** is written like the example sentences: `{kanji|reading;kanji|reading#word}`, where `word` is the word's id in base 36.
+- **Words** are JMdict ids. One that isn't in `data/words.json` joins the Vocabulary section from here, and words JMdict doesn't have use numbers from 9000001.
+- **Ids are permanent,** because ticks and answers are saved against them.
+
 ## How it's built
 
 Plain HTML, CSS and JavaScript with no build step.
@@ -44,6 +72,8 @@ Plain HTML, CSS and JavaScript with no build step.
 | `js/sections.js` | The list of sections, and how to add one |
 | `js/plan.js` | The routine to start from, the stages and the resource links. Plain text, easy to change |
 | `js/routine.js` | The Today page's routine, ticks and minutes |
+| `js/views/book.js` | Opens book pages from the private repo and keeps them on the device |
+| `js/course.js` | Lessons: reading the file, what's next, and which words come first |
 | `js/words.js` | The Vocabulary section: what comes next, and which answers count |
 | `js/furigana.js` | Readings above kanji you haven't studied |
 | `tools/build-words.py`, `tools/furigana.py` | Make `data/words.json` and `data/sentences.json` |

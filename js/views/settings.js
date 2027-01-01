@@ -7,6 +7,7 @@ import { makeCode } from '../code.js';
 import { githubForm } from './setup.js';
 import { saveSounds, uploadSounds } from '../sounds.js';
 import { SECTIONS } from '../sections.js';
+import { courses } from '../course.js';
 import { canSpeak, say } from '../media.js';
 import { sentence } from '../furigana.js';
 import { h, dialog, toast, plural, dateText, clock, VERSION } from '../ui.js';
@@ -145,6 +146,7 @@ function wordsGroup() {
     C('wordsPerDay', 'New words a day', [[5, '5'], [10, '10'], [15, '15'], [20, '20'], [30, '30'], [50, '50'], [0, 'No limit']], 'Ten a day settles at around 80 to 100 reviews a day.'), order, from,
     C('wordFilter', 'Only teach', [['all', 'Every word'], ['readable', 'Words whose kanji I’ve passed'], ['kana', 'Words with no kanji']], 'Goes by your progress in the kanji section.'),
     T('wordSkip', 'Leave out words the kanji section teaches'),
+    courses().length > 0 && T('wordLessons', 'Start with words from my lessons', 'The main words of each lesson, up to the one you’re on.'),
     h('fieldset', h('legend', 'How to ask'), T('askMeaning', 'Japanese to English', 'See the word, type its meaning.'), T('askRecall', 'English to Japanese', 'See the meaning, type the word.'), T('askListening', 'Listening', 'Hear the word, type its meaning.'),
       h('p.quiet', 'Each review asks every kind that’s on, and a word moves up once all of them are right.')),
     h('div.actions', h('button.plain', { type: 'button', onclick: () => { if (!say('これは日本語の音声です。')) toast('This device has no Japanese voice.'); } }, 'Test the Japanese voice')), heard);

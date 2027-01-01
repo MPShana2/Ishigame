@@ -3,16 +3,29 @@
 import { state, idb, onSubjects } from './store.js';
 import { clean, toHira, checkMeaning } from './answers.js';
 import { plain } from './furigana.js';
+import * as course from './course.js';
 
+let list = [], added = null;
 /** Loads the list. Each word looks like any other item, with a few extras: j (JLPT level), f (place by how common), alt, senses, pos. */
 export async function load() {
   const rows = await fetch('data/words.json').then(r => { if (!r.ok) throw new Error(`words ${r.status}`); return r.json(); });
-  state.words = new Map(rows.map(([id, c, kana, senses, pos, j, f, alt], p) => [id, {
+  list = rows.map(([id, c, kana, senses, pos, j, f, alt], p) => [id, {
     id, t: 'w', l: 0, p, y: 1, c, alt, j, f, senses, pos: pos.split(','), x: [], cs: [], us: [], vs: [],
     r: kana.split('|').map((k, i) => [k, i ? 0 : 1, 1, '']),
     m: senses.flatMap(s => s.split('; ')).map((g, i) => [g, i ? 0 : 1, 1]),
-  }]));
-  twins = null;
+  }]);
+  added = null; withLessons();
+}
+/** Adds the words that only your lessons have. They come from the private repo, so they can change while the app is open. */
+export function withLessons() {
+  if (!list.length || added === (state.course?.sha ?? '')) return;
+  added = state.course?.sha ?? '';
+  const have = new Map(list);
+  for (const w of course.allWords()) if (!have.has(w.id)) have.set(w.id, {
+    id: w.id, t: 'w', l: 0, p: have.size, y: 1, c: w.word, alt: '', j: 0, f: 0, senses: [w.meaning], pos: [], x: [], cs: [], us: [], vs: [],
+    r: [[w.kana, 1, 1, '']], m: w.meaning.replace(/\([^)]*\)/g, '').split(/[;,]/).map(g => g.trim()).filter(Boolean).map((g, i) => [g, i ? 0 : 1, 1]),
+  });
+  state.words = have; twins = null; checked.clear();
 }
 
 /* ---------- words the kanji section teaches too ---------- */
@@ -42,7 +55,7 @@ export const kanjiIn = w => { twinMap(); return [...new Set(w.c)].map(c => passe
 const readable = w => { twinMap(); return [...w.c].every(c => !KANJI.test(c) || c === '々' || state.recs.get(passedKanji.get(c))?.pa); };
 
 /* ---------- what comes next ---------- */
-/** Words not started yet, in the order chosen in Settings. */
+/** Words not started yet: your lessons' words first, then the order chosen in Settings. */
 export function queue() {
   const S = state.settings, out = [];
   for (const w of state.words.values()) {
@@ -53,7 +66,8 @@ export function queue() {
     out.push(w);
   }
   if (S.wordOrder === 'jlpt') out.sort((a, b) => b.j - a.j || (a.f || 1e6) - (b.f || 1e6) || a.id - b.id);
-  return out.map(w => w.id);
+  const first = S.wordLessons ? course.wordsSoFar().filter(id => state.words.has(id) && !wordRecords(id).some(r => r?.st)) : [];
+  return [...new Set([...first, ...out.map(w => w.id)])];
 }
 /** Marked as known rather than learned here. */
 export const isKnown = r => r.s === 9 && !r.mc;

@@ -4,7 +4,9 @@ import { GROUPS } from '../srs.js';
 import { h, sheet, plural } from '../ui.js';
 import { toHira } from '../answers.js';
 import { SECTIONS } from '../sections.js';
-import { jlptRows, commonRows } from './words.js';
+import { jlptRows, commonRows, lessonRows, hasLessonWords } from './words.js';
+import { courses } from '../course.js';
+import { lessonSearch, grammarIndex } from './course.js';
 
 const PAGE = 120;
 /** Long lists are drawn a screenful at a time. */
@@ -38,29 +40,31 @@ export function search(q, section = 'kanji') {
 }
 
 /** Which section Browse, Practice and so on are showing. */
-export const sectionTabs = (here, link) => h('nav.tabs.sections', { 'aria-label': 'Section' }, SECTIONS.map(s => h('a', { href: link(s.key), 'aria-current': s.key === here ? 'page' : null }, s.name)));
+export const sectionTabs = (here, link, more = []) => h('nav.tabs.sections', { 'aria-label': 'Section' }, [...SECTIONS, ...more].map(s => h('a', { href: link(s.key), 'aria-current': s.key === here ? 'page' : null }, s.name)));
 let lastSection = 'kanji';
 
 export function browseView(query) {
-  const inWords = (lastSection = query.get('in') ?? lastSection) === 'words';
+  lastSection = query.get('in') ?? lastSection;
+  if (lastSection === 'lessons' && !courses().length) lastSection = 'kanji';
+  const inWords = lastSection === 'words', inLessons = lastSection === 'lessons';
   const results = h('div'), levels = h('div.levels');
   const top = Math.min(state.topLevel, store.granted());
-  if (!inWords) for (let l = 1; l <= top; l++) {
+  if (!inWords && !inLessons) for (let l = 1; l <= top; l++) {
     const k = state.byLevel.get(l)?.k ?? [], done = k.filter(s => state.recs.get(s.id)?.pa).length;
     levels.append(h(`a.level-link${l === state.level ? '.now' : l > state.level ? '.ahead' : ''}`, { href: `#/level/${l}`, 'aria-label': `Level ${l}, ${done} of ${k.length} kanji passed`, style: { '--done': `${k.length ? 100 * done / k.length : 0}%` } }, String(l)));
   }
   const input = h('input', { type: 'search', placeholder: 'English, kana, kanji or romaji', 'aria-label': 'Search items', autocomplete: 'off', autocapitalize: 'none', value: query.get('q') ?? '' });
-  const main = inWords ? h('div.word-lists', h('section', h('h2', 'JLPT'), jlptRows()), h('section', h('h2', 'Most common words'), commonRows())) : h('div', h('h2', 'Levels'), levels);
+  const main = inLessons ? grammarIndex() : inWords ? h('div.word-lists', hasLessonWords() && h('section', h('h2', 'Your lessons'), lessonRows()), h('section', h('h2', 'JLPT'), jlptRows()), h('section', h('h2', 'Most common words'), commonRows())) : h('div', h('h2', 'Levels'), levels);
   const run = () => {
-    const q = input.value, list = search(q, lastSection);
+    const q = input.value, list = inLessons ? [] : search(q, lastSection);
     history.replaceState(null, '', `#/browse?in=${lastSection}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
     main.hidden = !!q.trim();
-    results.replaceChildren(q.trim() ? (list.length ? h('div', h('p.quiet', plural(list.length, 'item')), longSheet(list, { sub: true, words: true })) : h('p', `Nothing matches “${q}”. Try the reading or a different meaning.`)) : '');
+    results.replaceChildren(q.trim() ? inLessons ? lessonSearch(q) : (list.length ? h('div', h('p.quiet', plural(list.length, 'item')), longSheet(list, { sub: true, words: true })) : h('p', `Nothing matches “${q}”. Try the reading or a different meaning.`)) : '');
   };
   let wait = 0;
   input.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(run, 120); });
   if (input.value) run();
-  return h('main.page.browse', h('h1', 'Browse'), sectionTabs(lastSection, key => `#/browse?in=${key}`), h('div.searchbox', input), results, main);
+  return h('main.page.browse', h('h1', 'Browse'), sectionTabs(lastSection, key => `#/browse?in=${key}`, courses().length ? [{ key: 'lessons', name: 'Lessons' }] : []), h('div.searchbox', input), results, main);
 }
 
 export function levelView(n) {

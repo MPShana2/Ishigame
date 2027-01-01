@@ -5,6 +5,7 @@ import { h, squares, sheet, rich, meanings, showReading, TYPE_NAME, TYPE_CLASS, 
 import { soundButton, strokes, pitch, kanjiFacts, say, canSpeak } from '../media.js';
 import * as words from '../words.js';
 import { sentence } from '../furigana.js';
+import { usesOf } from '../course.js';
 
 const later = (promise, wrap = x => x) => { const slot = h('div.slot'); promise.then(el => { el ? slot.replaceWith(wrap(el)) : slot.remove(); }); return slot; };
 const section = (title, ...kids) => h('section.info', h('h3', title), kids);
@@ -60,6 +61,8 @@ function wordInfo(s, d, { only, edit, links }) {
   if (d.ex.length) out.append(sentences(d));
   const kanji = links ? words.kanjiIn(s) : [];
   if (kanji.length) out.append(section('Kanji in this word', sheet(kanji, { sub: true })));
+  const uses = links ? usesOf(s.id) : [];
+  if (uses.length) out.append(section('In your lessons', h('ul', uses.map(u => h('li', h('a', { href: u.href }, u.text))))));
   return out;
 }
 

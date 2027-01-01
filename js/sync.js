@@ -1,6 +1,7 @@
 // Keeps devices in step through one file in a private GitHub repository that you own.
-import { state, absorb, exportSave, exportSnapshot, loadSnapshot, onChange } from './store.js';
+import { state, absorb, exportSave, exportSnapshot, loadSnapshot, setCourse, onChange } from './store.js';
 import { encodeSave, decodeSave } from './merge.js';
+import { readCourses } from './course.js';
 
 const FILE = 'progress.json';
 export const status = { kind: 'off', at: 0, message: '' };
@@ -87,6 +88,23 @@ export async function loadContent() {
   return true;
 }
 
+/** Courses are written in lessons.json in the private repo, and read from there. Only fetched when the file has changed. */
+let lookedAt = 0;
+export async function loadCourses() {
+  const gh = state.gh;
+  if (!gh) return false;
+  lookedAt = Date.now();
+  const res = await api(gh, '/contents/lessons.json');
+  if (res.status === 404) return false;
+  if (!res.ok) throw new SyncError(`GitHub answered with error ${res.status}.`, 'server');
+  const { sha } = await res.json();
+  if (sha === state.course?.sha) return true;
+  const blob = await api(gh, `/git/blobs/${sha}`, { raw: true });
+  if (!blob.ok) throw new SyncError(`GitHub answered with error ${blob.status}.`, 'server');
+  await setCourse({ sha, courses: readCourses(await blob.text()), at: Date.now() });
+  return true;
+}
+
 let running = null, again = false, timer = 0;
 
 async function once() {
@@ -108,7 +126,7 @@ export function syncNow() {
   if (running) { again = true; return running; }
   clearTimeout(timer);
   set('busy');
-  running = once().then(() => set('ok'), e => { set(e.kind ?? 'error', e.message); if (e.kind === 'later' || e.kind === 'server') timer = setTimeout(syncNow, 60000); })
+  running = once().then(() => { set('ok'); if (Date.now() - lookedAt > 36e5) loadCourses().catch(() => { lookedAt = 0; }); }, e => { set(e.kind ?? 'error', e.message); if (e.kind === 'later' || e.kind === 'server') timer = setTimeout(syncNow, 60000); })
     .finally(() => { running = null; if (again) { again = false; schedule(3000); } });
   return running;
 }

@@ -3,11 +3,11 @@
 //
 // The copy lives in a database of its own rather than the browser's Cache storage. Every app hosted under the same
 // github.io address shares one Cache storage, and some of them empty all of it when they update.
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/kana.min.js', 'vendor/qrcode.js',
-  ...['app', 'answers', 'code', 'furigana', 'keytest', 'media', 'merge', 'plan', 'routine', 'sections', 'session', 'sounds', 'srs', 'store', 'sync', 'ui', 'words'].map(f => `js/${f}.js`),
-  ...['browse', 'home', 'item', 'kanji', 'lessons', 'practice', 'quiz', 'settings', 'setup', 'today', 'words'].map(f => `js/views/${f}.js`),
+  ...['app', 'answers', 'code', 'course', 'furigana', 'keytest', 'media', 'merge', 'plan', 'routine', 'sections', 'session', 'sounds', 'srs', 'store', 'sync', 'ui', 'words'].map(f => `js/${f}.js`),
+  ...['book', 'browse', 'course', 'home', 'item', 'kanji', 'lessons', 'practice', 'quiz', 'settings', 'setup', 'today', 'words'].map(f => `js/views/${f}.js`),
   'data/kanji.json', 'data/pitch.json', 'data/sentences.json', 'data/strokes.json', 'data/words.json',
   'fonts/klee.woff2', 'fonts/alegreya-regular.woff2', 'fonts/alegreya-medium.woff2', 'fonts/alegreya-bold.woff2', 'fonts/alegreya-extrabold.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',

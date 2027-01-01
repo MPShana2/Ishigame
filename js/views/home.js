@@ -6,6 +6,7 @@ import * as sync from '../sync.js';
 import { Session } from '../session.js';
 import { SECTIONS, section } from '../sections.js';
 import * as routine from '../routine.js';
+import * as course from '../course.js';
 
 function syncChip() {
   const b = h('button.sync', { type: 'button', onclick: () => (state.gh ? sync.syncNow() : (location.hash = '#/settings')) });
@@ -64,6 +65,7 @@ export function homeView() {
     h('header.top', h('p.wordmark', h('span', { lang: 'ja', 'aria-hidden': 'true' }, '石亀'), 'Ishigame'), syncChip()),
     h('div.col', state.head.vac ? breakBanner() : '',
       plan.of > 0 && h('a.study-head', { href: '#/today' }, h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, '今'), h('h2', 'Today'), h('span.quiet', `${plan.done} of ${plan.of} done${plan.spent ? `, ${plan.spent} min` : ''}`), icon('next')),
+      course.courses().map(c => { const p = course.total(c); return h('a.study-head', { href: `#/course/${c.id}` }, h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, '課'), h('h2', c.name), h('span.quiet', `${p.done} of ${p.of} done`), icon('next')); }),
       SECTIONS.map(s => h('section.study', h('a.study-head', { href: `#/${s.key}` }, h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, s.mark), h('h2', s.name), h('span.quiet', s.at()), icon('next')), !state.head.vac && startBlock(s.key))),
       tl + tr > 0 && h('p.quiet', `Today: ${[tr && `${plural(tr, 'review')}, ${Math.round(100 * tc / tr)}% right first time`, tl && plural(tl, 'lesson')].filter(Boolean).join(' and ')}`)),
     h('div.col', h('section', h('h2', 'Coming up'), forecast())));

@@ -1,6 +1,6 @@
 // Everything the app remembers. Lives in the browser's own database (IndexedDB) on this device.
 import * as srs from './srs.js';
-import { emptySave, mergeSaves, mergeRecord, mergeLog } from './merge.js';
+import { emptySave, mergeSaves, mergeRecord, mergeLog, mergeMarks } from './merge.js';
 
 /** Each section of the app owns a range of item ids: from, up to but not including. Kanji ids are WaniKani's, word ids are JMdict's. */
 export const OWNS = { kanji: [0, 1e6], words: [1e6, 1e7] };
@@ -49,7 +49,7 @@ export const DEFAULTS = {
   ankiMeaning: false, ankiReading: false, backToBack: false, partOrder: 'mixed',
   lessonBatch: 5, lessonOrder: 'level-type', reviewSet: 25, reviewOrder: 'shuffle', levelFirst: false,
   hideTranslations: true, showMnemonics: true, showPitch: true, onInKatakanaDisplay: false,
-  wordsPerDay: 10, wordOrder: 'common', wordLevel: 5, wordFilter: 'all', wordSkip: true, askMeaning: true, askRecall: true, askListening: true,
+  wordsPerDay: 10, wordOrder: 'common', wordLevel: 5, wordFilter: 'all', wordSkip: true, wordLessons: true, askMeaning: true, askRecall: true, askListening: true,
   furigana: 'new', furiganaFrom: 'started', furiganaWords: true,
   routine: null, stage: 1, links: [], // the Today page: null is the routine in plan.js
 };
@@ -65,7 +65,7 @@ export const LOCAL_DEFAULTS = { theme: 'auto', quizLook: 'calm', kanjiFont: 'kle
 export const state = {
   subjects: new Map(), words: new Map(), recs: new Map(), notes: new Map(), byLevel: new Map(), systems: srs.DEFAULT_SYSTEMS,
   level: 1, topLevel: 1, settings: { ...DEFAULTS }, local: { ...LOCAL_DEFAULTS },
-  head: null, settingsU: 0, gh: null, content: null, session: null, lessonSession: null, wordSession: null, wordLessonSession: null, device: '',
+  head: null, settingsU: 0, gh: null, content: null, course: null, session: null, lessonSession: null, wordSession: null, wordLessonSession: null, device: '',
 };
 
 const listeners = new Set();
@@ -78,7 +78,7 @@ export const find = id => state.subjects.get(id) ?? state.words.get(id);
 export const sysOf = s => state.systems[s.y] ?? state.systems[1] ?? srs.DEFAULT_SYSTEMS[1];
 export const granted = () => state.content?.granted ?? Math.max(1, state.topLevel);
 
-const META = ['head', 'settings', 'local', 'gh', 'content', 'systems', ...Object.values(SLOTS).flatMap(s => Object.values(s)), 'device'];
+const META = ['head', 'settings', 'local', 'gh', 'content', 'course', 'systems', ...Object.values(SLOTS).flatMap(s => Object.values(s)), 'device'];
 export async function load() {
   await readDisk();
   if (!state.device) { state.device = crypto.randomUUID().slice(0, 8); await idb.put('meta', state.device, 'device'); }
@@ -100,7 +100,7 @@ async function readDisk() {
   state.settings = readSettings(got.settings?.values, got.settings?.u);
   state.settingsU = got.settings?.u ?? 0;
   state.local = { ...LOCAL_DEFAULTS, ...got.local };
-  for (const k of ['gh', 'content', ...Object.values(SLOTS).flatMap(s => Object.values(s))]) state[k] = got[k] ?? null;
+  for (const k of ['gh', 'content', 'course', ...Object.values(SLOTS).flatMap(s => Object.values(s))]) state[k] = got[k] ?? null;
   state.systems = got.systems ?? srs.DEFAULT_SYSTEMS;
   state.device = got.device ?? '';
   recomputeLevel();
@@ -285,6 +285,15 @@ export async function setLog(day, step, minutes, done) {
   await saveHead();
   emit('log');
 }
+/** Tick something off in a course, or mark an answer: 1 is done or right, and 0 isn't. */
+export async function setMark(id, value) {
+  state.head.marks[id] = [value, Math.max(now(), (state.head.marks[id]?.[1] ?? 0) + 1)];
+  await saveHead();
+  emit('log');
+}
+export const mark = id => state.head.marks[id]?.[0] ?? null;
+/** The courses from the private repo: {sha, courses, at}. */
+export async function setCourse(course) { await saveMeta('course', course); emit('content'); }
 export async function setNote(id, patch) {
   const n = { syn: [], mn: '', rn: '', ...state.notes.get(id), ...patch, u: srs.after(state.notes.get(id), now()) };
   touch(); state.notes.set(id, n);
@@ -347,7 +356,7 @@ async function replaceSave(save, from = 'progress') {
       if (saved.vacU > state.head.vacU) Object.assign(state.head, { vac: saved.vac, vacU: saved.vacU });
       state.head.base = Math.max(state.head.base, saved.base);
       for (const [dev, days] of Object.entries(saved.days ?? {})) state.head.days[dev] = { ...days, ...(dev === state.device ? null : state.head.days[dev]) };
-      state.head.log = mergeLog(state.head.log, saved.log);
+      state.head.log = mergeLog(state.head.log, saved.log); state.head.marks = mergeMarks(state.head.marks, saved.marks);
       m.get('settings').onsuccess = x => { if ((x.target.result?.u ?? 0) > state.settingsU) { state.settings = readSettings(x.target.result.values, x.target.result.u); state.settingsU = x.target.result.u; } };
       items.getAll().onsuccess = r => {
         for (const { id, ...rec } of r.target.result) state.recs.set(id, mergeRecord(state.recs.get(id), rec));
@@ -401,11 +410,11 @@ export async function loadSnapshot(snap) {
 }
 
 /** Before joining a repo that holds different progress: drop this device's, or make it the one everyone follows. */
-export async function forgetProgress() { state.head.epoch = 0; await replaceSave({ ...emptySave(), notes: Object.fromEntries(state.notes), log: state.head.log }, 'remote'); }
+export async function forgetProgress() { state.head.epoch = 0; await replaceSave({ ...emptySave(), notes: Object.fromEntries(state.notes), log: state.head.log, marks: state.head.marks }, 'remote'); }
 export async function claimProgress(otherEpoch) { state.head.epoch = Math.max(now(), otherEpoch + 1); await saveHead(); }
 
 export async function eraseDevice() {
   (await open()).close();
-  await new Promise(r => { const q = indexedDB.deleteDatabase(DB); q.onsuccess = q.onerror = q.onblocked = r; });
+  for (const name of [DB, 'ishigame-book']) await new Promise(r => { const q = indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = r; });
   bus?.postMessage('erased');
 }

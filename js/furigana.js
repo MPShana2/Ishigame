@@ -18,26 +18,38 @@ const studied = base => [...base].every(c => !KANJI.test(c) || enough(kanjiRecor
 /** What tapping a sentence switches it to, for each way of showing readings. */
 const OTHER = { new: 'all', all: 'none', none: 'all' };
 
-/** A sentence, with readings shown as Settings asks. Tapping it shows the ones that are hidden, or hides them again. */
-export function sentence(marked) {
-  const { furigana: mode, furiganaWords } = state.settings, out = [];
+/** The sentence in kana alone, as it's said. */
+export const spoken = marked => marked.replace(WORD, (_, x) => parts(x).segs.map(s => s[1] ?? s[0]).join(''));
+/** Each kanji in marked text with its reading, as [kanji, reading]. */
+export const readingsIn = marked => [...marked.matchAll(WORD)].flatMap(m => parts(m[1]).segs.filter(s => s[1]));
+/** How readings are shown to begin with: all, new or none. */
+export const usual = () => ({ new: 'new', always: 'all' }[state.settings.furigana] ?? 'none');
+
+/** Marked text as elements. With `look`, each word that Vocabulary teaches can be tapped. */
+export function marks(marked, look = false) {
+  const { furiganaWords } = state.settings, out = [];
   let at = 0, before = '';
   for (const m of marked.matchAll(WORD)) {
     const { id, segs } = parts(m[1]);
     out.push(marked.slice(at, m.index)); at = m.index + m[0].length;
-    const known = furiganaWords && id && wordRecords(id).some(enough);
+    const known = furiganaWords && id && wordRecords(id).some(enough), word = [];
     for (const [base, reading] of segs) {
-      out.push(reading ? h(`ruby${known || studied(base === '々' ? before : base) ? '.known' : ''}`, base, h('rt', reading)) : base);
+      word.push(reading ? h(`ruby${known || studied(base === '々' ? before : base) ? '.known' : ''}`, base, h('rt', reading)) : base);
       before = base;
     }
+    out.push(look && id && state.words.has(id) ? h('span.look', { 'data-word': String(id) }, word) : word);
   }
   out.push(marked.slice(at));
-  const p = h('p', { lang: 'ja' }, out), any = p.querySelector('ruby');
-  const usual = { new: 'new', always: 'all' }[mode] ?? 'none';
-  p.dataset.furigana = usual;
-  if (!any || mode === 'never') return p;
-  const other = usual === 'new' && !p.querySelector('.known') ? 'none' : OTHER[usual];
-  const flip = () => { p.dataset.furigana = p.dataset.furigana === usual ? other : usual; };
+  return out;
+}
+
+/** A sentence, with readings shown as Settings asks. Tapping it shows the ones that are hidden, or hides them again. */
+export function sentence(marked) {
+  const p = h('p', { lang: 'ja' }, marks(marked)), any = p.querySelector('ruby'), first = usual();
+  p.dataset.furigana = first;
+  if (!any || state.settings.furigana === 'never') return p;
+  const other = first === 'new' && !p.querySelector('.known') ? 'none' : OTHER[first];
+  const flip = () => { p.dataset.furigana = p.dataset.furigana === first ? other : first; };
   p.classList.add('can-tap'); p.tabIndex = 0; p.setAttribute('role', 'button'); p.title = 'Show or hide readings';
   p.addEventListener('click', () => { if (getSelection().isCollapsed) flip(); });
   p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); flip(); } });

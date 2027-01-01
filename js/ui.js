@@ -1,7 +1,7 @@
 // Small helpers for building screens. All text goes in as text, never as HTML.
 import { state, granted } from './store.js';
 
-export const VERSION = '2.2.0'; // the same as in sw.js
+export const VERSION = '2.3.0'; // the same as in sw.js
 import { toKata } from './answers.js';
 
 export function h(tag, props, ...kids) {
@@ -38,7 +38,7 @@ const ICONS = {
   practice: 'M5 19.5 6 15 16.5 4.5l3 3L9 18l-4 1.5zM14 7l3 3', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
   sound: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11', close: 'M6 6l12 12M18 6 6 18',
   back: 'M14.5 5.5 8 12l6.5 6.5', sync: 'M19 8.5A7.5 7.5 0 0 0 5.5 9M5 15.5A7.5 7.5 0 0 0 18.5 15M5 5v4h4M19 19v-4h-4', search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20',
-  check: 'M5 12.5 10 17.5 19.5 7', next: 'M5 12h13.5M12.5 5.5 19 12l-6.5 6.5', play: 'M8 5.5v13l10.5-6.5z', info: 'M12 11v6M12 7.5v.2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  check: 'M5 12.5 10 17.5 19.5 7', next: 'M5 12h13.5M12.5 5.5 19 12l-6.5 6.5', play: 'M8 5.5v13l10.5-6.5z', book: 'M12 7.2 10 5.5H4v12.3h6l2 1.7 2-1.7h6V5.5h-6zM12 7.2v12', info: 'M12 11v6M12 7.5v.2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
 };
 export const icon = name => svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] }));
 

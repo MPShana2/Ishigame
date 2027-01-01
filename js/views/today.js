@@ -2,6 +2,7 @@ import * as store from '../store.js';
 import { state } from '../store.js';
 import * as routine from '../routine.js';
 import * as words from '../words.js';
+import * as course from '../course.js';
 import { TIMES, RESOURCES, STAGES } from '../plan.js';
 import { SECTIONS, reviewsOf } from '../sections.js';
 import { h, icon, plural, toast } from '../ui.js';
@@ -23,8 +24,9 @@ function advice(step) {
     });
     return [...lines, own.length > 0 && h('span', between(own, ', '))];
   }
-  const text = routine.stage()[step.id];
-  return [text && h('span', hint(text)), own.length > 0 && h('span', between(own, ', '))];
+  // A lesson to do takes the place of the plan's grammar. For reading and listening it's one more thing to pick from.
+  const c = course.current(), lesson = c && course.next(c, step.id), text = lesson && step.id === 'grammar' ? null : routine.stage()[step.id];
+  return [lesson && h('span', h('a', { href: lesson.href }, lesson.text)), text && h('span', hint(text)), own.length > 0 && h('span', between(own, ', '))];
 }
 
 /** One step: tick it, or write down the minutes. Updates in place, so a tap that follows typing isn't lost. */

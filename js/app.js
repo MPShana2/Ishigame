@@ -8,6 +8,8 @@ import * as words from './words.js';
 import { SECTIONS } from './sections.js';
 import { homeView } from './views/home.js';
 import { todayView, routineView } from './views/today.js';
+import { courseView } from './views/course.js';
+import { courses } from './course.js';
 import { kanjiView } from './views/kanji.js';
 import { wordsView, listView } from './views/words.js';
 import { lessonsView, wordLessonsView } from './views/lessons.js';
@@ -23,7 +25,7 @@ let cleanup = null, practice = null, installEvent = null, syncing = false, drawn
 
 /** Each section's page, by the key it has in sections.js. */
 const PAGES = { kanji: kanjiView, words: wordsView };
-const TABS = [['home', 'Home', 'home'], ['today', 'Today', 'today'], ...SECTIONS.map(s => [s.key, s.name, null, s.mark]), ['browse', 'Browse', 'browse'], ['practice', 'Practice', 'practice'], ['settings', 'Settings', 'settings']];
+const TABS = [['home', 'Home', 'home'], ['today', 'Today', 'today'], ...SECTIONS.map(s => [s.key, s.name, null, s.mark]), ['course', 'Lessons', null, '課'], ['browse', 'Browse', 'browse'], ['practice', 'Practice', 'practice'], ['settings', 'Settings', 'settings']];
 const OWNER = { level: 'browse', stage: 'browse', item: 'browse', list: 'browse', lessons: 'home' };
 // A narrow screen has room for five tabs, so sections are reached from Home there.
 nav.append(...TABS.map(([key, label, ic, mark]) => h(`a${mark ? '.section-tab' : ''}`, { href: `#/${key}`, 'data-tab': key }, mark ? h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, mark) : icon(ic), h('span', label))));
@@ -54,6 +56,7 @@ async function route() {
   const [name = '', arg, in_] = path.split('/'), query = new URLSearchParams(qs);
   switch (name) {
     case 'today': return arg === 'edit' ? routineView() : todayView(arg);
+    case 'course': return courseView(path.split('/').slice(1));
     case 'reviews': {
       const key = PAGES[arg] ? arg : 'kanji';
       if (!Session.tidy('review', key)) {
@@ -99,20 +102,21 @@ async function render() {
     return;
   }
   nav.hidden = false;
+  nav.querySelector('[data-tab=course]').hidden = !courses().length;
   const view = await route();
   if (mine !== ticket) { view.cleanup?.(); return; }
   screen.replaceChildren(view.el ?? view);
   cleanup = view.cleanup ?? null;
   view.focus?.();
   const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'home';
-  nav.dataset.section = PAGES[name] ? 'yes' : ''; // so Home lights up where the section has no tab of its own
+  nav.dataset.section = PAGES[name] || name === 'course' ? 'yes' : ''; // so Home lights up where the section has no tab of its own
   for (const a of nav.children) { const on = a.dataset.tab === (OWNER[name] ?? name); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
   drawn = Date.now();
   if (name !== 'browse') scrollTo(0, 0);
 }
 /** Home, Today or a section's page: the ones that keep themselves up to date. */
 const onToday = () => location.hash === '#/today';
-const livePage = () => (!state.content || !state.head.epoch ? null : ['', '#/', '#/home'].includes(location.hash) ? homeView : onToday() ? todayView : PAGES[location.hash.slice(2)]);
+const livePage = () => (!state.content || !state.head.epoch ? null : ['', '#/', '#/home'].includes(location.hash) ? homeView : onToday() ? todayView : /^#\/course(\/[\w-]+){0,2}$/.test(location.hash) ? () => { const v = courseView(location.hash.split('/').slice(2)); return v.el ?? v; } : PAGES[location.hash.slice(2)]);
 /** Is something being typed on the page? Redrawing would throw it away. */
 const typing = () => [...screen.querySelectorAll('input:not([type=checkbox], [type=radio])')].some(i => i === document.activeElement || i.value !== i.defaultValue);
 function badge() { const n = state.content ? store.dueReviews().length : 0; if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
@@ -129,7 +133,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent 
 /** Redraw Home with new numbers, without moving the page or closing what's open. */
 function refreshHome() {
   const page = ready && livePage();
-  if (!page || document.querySelector('dialog') || typing()) return;
+  if (!page || document.querySelector('dialog, .player') || typing()) return;
   const y = scrollY, at = document.activeElement?.id, lists = () => [...screen.querySelectorAll('details')], open = lists().map(d => d.open);
   screen.replaceChildren(page());
   lists().forEach((d, i) => { d.open = !!open[i]; });
@@ -140,6 +144,7 @@ function refreshHome() {
 
 store.onChange(what => {
   if (what === 'local' || what === 'disk') applyLook();
+  if (what === 'content' || what === 'disk') words.withLessons();
   if (what === 'log') return; // the Today page has already shown it
   if (what === 'settings' ? onToday() : what !== 'local') { badge(); refreshHome(); }
 });

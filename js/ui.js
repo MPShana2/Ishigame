@@ -1,7 +1,7 @@
 // Small helpers for building screens. All text goes in as text, never as HTML.
 import { state, granted } from './store.js';
 
-export const VERSION = '2.4.0'; // the same as in sw.js
+export const VERSION = '2.5.0'; // the same as in sw.js
 import { toKata } from './answers.js';
 
 export function h(tag, props, ...kids) {

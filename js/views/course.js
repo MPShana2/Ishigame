@@ -264,19 +264,18 @@ const none = () => h('main.page', h('h1', 'Lessons'), h('p', 'Lessons load from 
   state.gh ? h('button', { type: 'button', onclick: check }, 'Look for lessons') : h('a.button', { href: '#/settings' }, 'Connect your repo'));
 
 function overview(c) {
-  const next = course.next(c), now = course.thisWeek(c), others = course.courses().filter(x => x !== c), today = (routine.dateOf(store.today()).getDay() + 6) % 7;
+  const next = course.next(c), now = course.thisWeek(c), all = course.courses(), today = (routine.dateOf(store.today()).getDay() + 6) % 7;
   const names = routine.weekOf(store.today()).map(d => routine.dateOf(d).toLocaleDateString([], { weekday: 'long' }));
   const row = (week, part) => { const p = course.progress([part]); return h('li', h('a', { href: course.address(c, part) }, h('b', part.name), h('span.quiet', p.done === p.of ? 'Done' : `${p.done} of ${p.of}`), h('span.quiet', mixed(part.title ?? part.about ?? '', false)), p.done > 0 && meter(p))); };
-  // In a long course only the week it's planned for and the week you've reached start open.
-  const long = course.lessonsOf(c).length > 40, kind = w => `course-week${w === now ? '.now' : ''}`;
-  const fold = (w, name, when, ...body) => (long ? h(`details.${kind(w)}`, { open: w === now || w === next?.week }, h('summary', name, when, w.name && h('span.week-name', w.name), meter(course.progress(course.partsOf(w)))), body) : h(`section.${kind(w)}`, h('div.row', name, when), body));
-  return page(h('header', h('div.top', h('h1', c.name))), c.about && h('p', c.about),
+  // Only the week it's planned for and the week you've reached start open.
+  const fold = (w, name, when, ...body) => h(`details.fold.course-week${w === now ? '.now' : ''}`, { open: w === now || w === next?.week }, h('summary', name, when, h('span.fold-name', w.name ?? w.parts.map(p => p.name).join(', ')), meter(course.progress(course.partsOf(w)))), body);
+  const tabs = all.length > 1 && h('nav.tabs.sections', { 'aria-label': 'Courses' }, all.map(x => h('a', { href: `#/course/${x.id}`, 'aria-current': x === c ? 'page' : null }, x.name)));
+  return page(h('header', h('div.top', h('h1', tabs ? 'Lessons' : c.name)), tabs), c.about && h('p', c.about),
     next ? h('a.next-up', { href: next.href }, h('span', course.total(c).done ? 'Carry on with' : 'Start with'), h('b', next.text), icon('next')) : h('p.break', 'You’ve finished every lesson here.'),
     c.weeks.map((w, i) => fold(w, h('h2', `Week ${i + 1}`), h('span.quiet', w === now ? 'This week' : course.starts(c, w) ? `From ${day(course.starts(c, w))}` : ''),
       w === now && w.note && h('p', mixed(w.note)), w === now && w.days?.length === 7 && h('div', h('p', h('b', `${names[today]}: `), w.days[today]), h('details', h('summary', 'Day by day'), h('ol.days', w.days.map((text, n) => h('li', { 'aria-current': n === today ? 'date' : null }, h('b', names[n]), h('span', text)))))),
       h('ol.weeks', course.partsOf(w).map(p => row(w, p))))),
     c.tips?.length > 0 && h('details', h('summary', 'How to use these lessons'), h('ul.tips', c.tips.map(([lead, text]) => h('li', h('b', lead), ' ', mixed(text))))),
-    others.length > 0 && h('section', h('h2', 'Other lessons'), h('ul', others.map(x => h('li', h('a', { href: `#/course/${x.id}` }, x.name))))),
     c.credit && h('p.quiet', c.credit), state.gh && h('button.link', { type: 'button', onclick: check }, 'Check for new lessons'));
 }
 
@@ -312,8 +311,10 @@ export function lessonSearch(q) {
   if (!hits.length && !list.length) return h('p', `Nothing in your lessons matches “${q}”.`);
   return h('div.word-lists', { 'data-furigana': usual() }, list.length > 0 && h('section', h('h2', 'Words'), sheet(list.slice(0, 40), { sub: true, words: true })), ['Grammar', 'Sentences', 'Reading'].map(k => found(k, hits.filter(e => e.kind === k))));
 }
-/** Every grammar point, lesson by lesson. */
+/** Every grammar point, in a fold for each lesson. The lesson you're on starts open. */
 export function grammarIndex() {
-  const list = course.everyLesson().filter(l => l.part.grammar?.length);
-  return h('div.word-lists', { 'data-furigana': usual() }, list.length ? list.map(({ c, part }) => h('section', h('h2', course.fullName(c, part)), h('ul.shelf', part.grammar.map(g => h('li', h('a', { href: course.address(c, part, `grammar/${g.id}`) }, mixed(g.title, false)), h('p.quiet', mixed(g.meaning ?? '', false))))))) : h('p', 'Your lessons don’t have any grammar pages yet.'));
+  const withGrammar = course.courses().map(c => [c, course.lessonsOf(c).filter(l => l.part.grammar?.length)]).filter(([, list]) => list.length), c = course.current(), at = c && course.next(c)?.part;
+  const lesson = ({ c, part }) => h('details.fold', { open: part === at }, h('summary', h('h2', part.name), h('span.quiet', plural(part.grammar.length, 'point')), part.title && h('span.fold-name', mixed(part.title, false))),
+    h('ul.shelf', part.grammar.map(g => h('li', h('a', { href: course.address(c, part, `grammar/${g.id}`) }, mixed(g.title, false)), h('p.quiet', mixed(g.meaning ?? '', false))))));
+  return h('div.word-lists', { 'data-furigana': usual() }, withGrammar.length ? withGrammar.map(([c, list]) => h('section', withGrammar.length > 1 && h('h2', c.name), list.map(l => lesson(l)))) : h('p', 'Your lessons don’t have any grammar pages yet.'));
 }

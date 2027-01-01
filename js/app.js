@@ -27,8 +27,8 @@ let cleanup = null, practice = null, installEvent = null, syncing = false, drawn
 const PAGES = { kanji: kanjiView, words: wordsView };
 const TABS = [['home', 'Home', 'home'], ['today', 'Today', 'today'], ...SECTIONS.map(s => [s.key, s.name, null, s.mark]), ['course', 'Lessons', null, '課'], ['browse', 'Browse', 'browse'], ['practice', 'Practice', 'practice'], ['settings', 'Settings', 'settings']];
 const OWNER = { level: 'browse', stage: 'browse', item: 'browse', list: 'browse', lessons: 'home' };
-// A narrow screen has room for five tabs, so sections are reached from Home there.
-nav.append(...TABS.map(([key, label, ic, mark]) => h(`a${mark ? '.section-tab' : ''}`, { href: `#/${key}`, 'data-tab': key }, mark ? h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, mark) : icon(ic), h('span', label))));
+// A phone hasn't room for every tab, so kanji and vocabulary are reached from Home there.
+nav.append(...TABS.map(([key, label, ic, mark]) => h(`a${PAGES[key] ? '.section-tab' : ''}`, { href: `#/${key}`, 'data-tab': key }, mark ? h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, mark) : icon(ic), h('span', label))));
 
 const FONTS = { klee: ['"Klee"'], system: ['var(--jp-system)'], mincho: ['"Mincho"'], random: ['"Klee"', '"Mincho"', '"Brush"', 'var(--jp-system)'] };
 function applyLook() {
@@ -37,6 +37,7 @@ function applyLook() {
   root.dataset.quiz = l.quizLook;
   root.style.setProperty('--scale', String(l.textSize / 100));
   root.style.setProperty('--kanji', `${FONTS[l.kanjiFont][0]}, var(--jp-system)`);
+  try { localStorage.setItem('ishigame-look', JSON.stringify([l.theme, l.textSize])); } catch { /* private window: early.js does without */ }
   const dark = l.theme === 'dark' || (l.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#152220' : '#E3E9E4';
   // Fetch the extra lettering now, so it's there later without a connection.
@@ -90,6 +91,9 @@ function quiz(type, key) {
   return quizView(session, () => { location.hash = { practice: '#/practice', test: '#/settings' }[session.type] ?? '#/home'; });
 }
 
+/** There's a Lessons tab once there are lessons. */
+const lessonsTab = () => { nav.querySelector('[data-tab=course]').hidden = !courses().length; };
+
 let ticket = 0, ready = false;
 async function render() {
   if (!ready) return; // storage hasn't been read yet
@@ -102,14 +106,14 @@ async function render() {
     return;
   }
   nav.hidden = false;
-  nav.querySelector('[data-tab=course]').hidden = !courses().length;
+  lessonsTab();
   const view = await route();
   if (mine !== ticket) { view.cleanup?.(); return; }
   screen.replaceChildren(view.el ?? view);
   cleanup = view.cleanup ?? null;
   view.focus?.();
   const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'home';
-  nav.dataset.section = PAGES[name] || name === 'course' ? 'yes' : ''; // so Home lights up where the section has no tab of its own
+  nav.dataset.section = PAGES[name] ? 'yes' : ''; // so Home lights up where the section has no tab of its own
   for (const a of nav.children) { const on = a.dataset.tab === (OWNER[name] ?? name); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
   drawn = Date.now();
   if (name !== 'browse') scrollTo(0, 0);
@@ -144,7 +148,7 @@ function refreshHome() {
 
 store.onChange(what => {
   if (what === 'local' || what === 'disk') applyLook();
-  if (what === 'content' || what === 'disk') words.withLessons();
+  if (what === 'content' || what === 'disk') { words.withLessons(); lessonsTab(); }
   if (what === 'log') return; // the Today page has already shown it
   if (what === 'settings' ? onToday() : what !== 'local') { badge(); refreshHome(); }
 });

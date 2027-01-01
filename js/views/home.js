@@ -58,15 +58,24 @@ export function troubleSpots(key) {
   return trouble.length > 0 && h('section', h('div.row', h('h2', 'Trouble spots'), h('a', { href: `#/practice?in=${key}&preset=trouble` }, 'Practise these')), sheet(trouble.map(t => store.find(t.id)), { sub: true, words: key === 'words' }));
 }
 
-/** Home: every section's reviews and lessons at a glance. */
+/** A heading that leads to its own page, with how far along it is. */
+const head = (href, mark, name, at) => h('a.study-head', { href }, h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, mark), h('div', h('h2', name), h('span.quiet', at)), icon('next'));
+
+/** The routine and the course you're on. Other courses are a tap away, on the Lessons page. */
+function planned() {
+  const [learned, reviews, right] = store.dayTotals(), plan = routine.progress(store.today()), c = course.current(), next = c && course.next(c), all = c && course.total(c);
+  return h('div.col',
+    h('section.study', head('#/today', '今', 'Today', plan.of > 0 && `${plan.done} of ${plan.of} done${plan.spent ? `, ${plan.spent} min` : ''}`),
+      learned + reviews > 0 && h('p.quiet', `So far: ${[reviews && `${plural(reviews, 'review')}, ${Math.round(100 * right / reviews)}% right first time`, learned && plural(learned, 'lesson')].filter(Boolean).join(' and ')}`)),
+    course.courses().length > 0 && h('section.study', head('#/course', '課', c?.name ?? 'Lessons', all && `${all.done} of ${all.of} done`),
+      next && h('a.next-up.calm', { href: next.href }, h('span', all.done ? 'Carry on with' : 'Start with'), h('b', next.text), icon('next'))));
+}
+
+/** Home: what's waiting in each section first, then the day's plan and what's coming. */
 export function homeView() {
-  const [tl, tr, tc] = store.dayTotals(), plan = routine.progress(store.today());
-  return h('main.page.home',
+  return h('main.page.home.front',
     h('header.top', h('p.wordmark', h('span', { lang: 'ja', 'aria-hidden': 'true' }, '石亀'), 'Ishigame'), syncChip()),
-    h('div.col', state.head.vac ? breakBanner() : '',
-      plan.of > 0 && h('a.study-head', { href: '#/today' }, h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, '今'), h('h2', 'Today'), h('span.quiet', `${plan.done} of ${plan.of} done${plan.spent ? `, ${plan.spent} min` : ''}`), icon('next')),
-      course.courses().map(c => { const p = course.total(c); return h('a.study-head', { href: `#/course/${c.id}` }, h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, '課'), h('h2', c.name), h('span.quiet', `${p.done} of ${p.of} done`), icon('next')); }),
-      SECTIONS.map(s => h('section.study', h('a.study-head', { href: `#/${s.key}` }, h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, s.mark), h('h2', s.name), h('span.quiet', s.at()), icon('next')), !state.head.vac && startBlock(s.key))),
-      tl + tr > 0 && h('p.quiet', `Today: ${[tr && `${plural(tr, 'review')}, ${Math.round(100 * tc / tr)}% right first time`, tl && plural(tl, 'lesson')].filter(Boolean).join(' and ')}`)),
-    h('div.col', h('section', h('h2', 'Coming up'), forecast())));
+    state.head.vac ? breakBanner() : '',
+    SECTIONS.map(s => h('section.study', head(`#/${s.key}`, s.mark, s.name, s.at()), !state.head.vac && startBlock(s.key))),
+    planned(), h('section', h('h2', 'Coming up'), forecast()));
 }

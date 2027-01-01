@@ -21,7 +21,12 @@ export const commonRows = () => h('ul.lists', THOUSANDS.map(i => listRow(nth(i),
 /** One list for each lesson that has words. */
 const withWords = () => course.everyLesson().filter(l => l.part.words?.length);
 const wordsIn = part => part.words.map(w => state.words.get(w.id)).filter(Boolean);
-export const lessonRows = () => h('ul.lists.wide', withWords().map(({ c, part }) => listRow(course.fullName(c, part), `#/list/${c.id}-${part.id}`, wordsIn(part))));
+/** The lessons of the week you've reached, with every other one folded away. */
+export function lessonRows() {
+  const all = withWords(), c = course.current(), week = c && course.next(c)?.week, near = all.filter(l => l.week === week);
+  const rows = list => h('ul.lists.wide', list.map(({ c, part }) => listRow(course.fullName(c, part), `#/list/${c.id}-${part.id}`, wordsIn(part))));
+  return near.length === all.length ? rows(all) : [near.length > 0 && rows(near), h('details', h('summary', `All ${plural(all.length, 'lesson')}`), rows(all))];
+}
 export const hasLessonWords = () => withWords().length > 0;
 
 /** The vocabulary section's own page. */

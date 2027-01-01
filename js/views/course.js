@@ -170,7 +170,7 @@ const PARTS = {
     const d = part.dialogue, hide = state.settings.hideTranslations, talk = h(`div.talk${hide ? '.hide-english' : ''}`, d.lines.map(l => h('div.turn', h('b', l.who), h('div', line(l.ja, l.en)))));
     return [d.title && h('h2', mixed(d.title)), d.scene && h('p', mixed(d.scene)),
       h('div.actions', canSpeak() && h('button.plain', { type: 'button', onclick: () => say(d.lines.map(l => plain(l.ja)).join('\n')) }, icon('sound'), 'Play it all'), h('button.plain', { type: 'button', onclick: e => { e.currentTarget.textContent = talk.classList.toggle('hide-english') ? 'Show English' : 'Hide English'; } }, hide ? 'Show English' : 'Hide English')),
-      talk, d.extra?.length > 0 && h('dl.glosses', d.extra.map(w => h('div', h('dt', { lang: 'ja' }, w.word), h('dd', w.meaning)))), checks(d.questions)];
+      talk, d.extra?.length > 0 && h('dl.glosses', d.extra.map(w => h('div', h('dt', { lang: 'ja' }, marks(w.ja ?? w.word, true)), h('dd', w.meaning)))), checks(d.questions)];
   },
   grammar: part => [part.grammar.length > 1 && h('ul.contents', part.grammar.map(g => h('li', h('a', { href: course.address(part.c, part, `grammar/${g.id}`) }, mixed(g.title, false)), g.meaning && h('span.quiet', ' ', mixed(g.meaning, false))))),
     part.grammar.map(g => h('section.point', { id: `at-${g.id}` }, h('h2', mixed(g.title)), g.meaning && h('p.meaning', mixed(g.meaning)), bookLink(course.bookOf(part.c, part), g.page), g.pattern && g.pattern !== g.title && h('p.pattern', mixed(g.pattern)),
@@ -203,8 +203,8 @@ function video(t, place) {
     // YouTube won't play without knowing which site it's on, and the rest of the app sends no address at all.
     const el = h('div.player', h('iframe', { src: `https://www.youtube-nocookie.com/embed/${t.video}?autoplay=1&rel=0`, title: t.text, allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin' }),
       h('a', { href: `https://www.youtube.com/watch?v=${t.video}`, target: '_blank', rel: 'noopener' }, 'Open in YouTube'));
-    el.close = () => { el.remove(); b.setAttribute('aria-expanded', 'false'); b.lastChild.textContent = 'Watch'; };
-    place().append(el); b.setAttribute('aria-expanded', 'true'); b.lastChild.textContent = 'Close';
+    el.close = () => { el.remove(); b.setAttribute('aria-expanded', 'false'); b.replaceChildren(icon('play'), h('span', 'Watch')); };
+    place().append(el); b.setAttribute('aria-expanded', 'true'); b.replaceChildren(icon('close'), h('span', 'Close'));
   } }, icon('play'), h('span', 'Watch'));
   return b;
 }

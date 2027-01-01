@@ -47,7 +47,7 @@ function show(book, pages) {
   const d = h('dialog.book', { onclose: () => { d.remove(); URL.revokeObjectURL(url); }, onkeydown: e => { if (e.key === 'ArrowLeft' && !back.disabled && !view.classList.contains('big')) turn(n - 1); if (e.key === 'ArrowRight' && !on.disabled && !view.classList.contains('big')) turn(n + 1); } },
     h('div.top', title, h('button.plain', { type: 'button', onclick: () => d.close() }, 'Close')), view, h('div.book-foot', back, size, on));
   async function turn(to) {
-    n = to; title.textContent = `${book.name}, page ${n}`; back.disabled = n <= 1; on.disabled = n >= (book.last ?? Infinity);
+    n = to; title.textContent = `${book.name}, page ${n}`; back.disabled = n <= (book.first ?? 1); on.disabled = n >= (book.last ?? Infinity);
     view.replaceChildren(h('p.quiet', 'Loading…'));
     try {
       const blob = await picture(book, to);
@@ -60,9 +60,9 @@ function show(book, pages) {
   document.body.append(d); d.showModal(); turn(n); view.focus({ preventScroll: true });
 }
 
-/** A button that opens these pages here. If the book isn't in the repo, it's just the page numbers. */
-export function bookLink(book, pages) {
+/** A button that opens these pages here. If the book isn't in the repo, it's just the page numbers. `name` is what to call them, if not by the book. */
+export function bookLink(book, pages, name = book?.name) {
   if (!book || !list(pages).length) return null;
-  const text = `${book.name}, ${pageText(pages)}`;
+  const text = [name, `, ${pageText(pages)}`];
   return canOpen(book) ? h('button.link.book-link', { type: 'button', onclick: () => show(book, pages) }, icon('book'), h('span', text)) : h('p.quiet', text);
 }

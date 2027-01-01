@@ -4,6 +4,7 @@
 import * as store from './store.js';
 import { state } from './store.js';
 import { weekOf, shift, isDay } from './routine.js';
+import { plain } from './furigana.js';
 
 /** Check a lessons file, and take the courses out of it. */
 export function readCourses(text) {
@@ -24,6 +25,10 @@ export const course = id => courses().find(c => c.id === id);
 export const current = () => courses().find(c => c.stage === state.settings.stage);
 export const lessonsOf = c => c.weeks.flatMap(week => partsOf(week).map(part => ({ c, week, part })));
 export const everyLesson = () => courses().flatMap(lessonsOf);
+/** A lesson's name, with its course if another course has a lesson called the same. */
+export const fullName = (c, part) => (courses().some(x => x !== c && lessonsOf(x).some(l => l.part.name === part.name && (l.part.words || l.part.grammar))) ? `${part.name} (${c.name})` : part.name);
+/** The same in the middle of a sentence. */
+export const midName = name => name.replace(/^Lesson/, 'lesson');
 export const address = (c, part, tab) => `#/course/${c.id}/${part.id}${tab ? `/${tab}` : ''}`;
 
 /* ---------- progress ---------- */
@@ -32,8 +37,8 @@ const counted = part => part.tasks.filter(t => !t.extra);
 export const progress = parts => { const tasks = parts.flatMap(counted); return { done: tasks.filter(isDone).length, of: tasks.length }; };
 export const total = c => progress(c.weeks.flatMap(partsOf));
 export const right = list => list.filter(x => store.mark(x.id) === 1).length;
-/** Every self-test question up to and including this week's. */
-export const testsTo = (c, week) => c.weeks.slice(0, c.weeks.indexOf(week) + 1).flatMap(w => w.parts).flatMap(p => p.selftest ?? []);
+/** The self-test questions a check goes back over: those of the lessons in its `tests`, or else every one up to and including this week's. */
+export const testsTo = (c, week, { tests }) => (tests ? c.weeks : c.weeks.slice(0, c.weeks.indexOf(week) + 1)).flatMap(w => w.parts).filter(p => !tests || tests.includes(p.id)).flatMap(p => p.selftest ?? []);
 /** How many of `n` to get right. The mark is written as [this many, out of this many], in case lessons gain questions later. */
 export const needed = (task, n) => Math.round(n * task.need[0] / task.need[1]);
 
@@ -44,7 +49,7 @@ export const bookOf = (c, part) => c.books?.[part.book];
 export function next(c, step = 'grammar') {
   for (const { week, part } of lessonsOf(c)) {
     const left = counted(part).filter(t => !isDone(t)), task = left.find(t => t.step === step);
-    if (task) { const inside = task.open && part[task.open]; return { week, part, task, text: `${part.name}${task.video ? ' video' : ''}: ${[task.text, !inside && pages(task)].filter(Boolean).join(', ')}`, href: address(c, part, inside && task.open) }; }
+    if (task) { const inside = task.open && part[task.open]; return { week, part, task, text: plain(`${task.name ?? part.name}${task.video ? ' video' : ''}: ${[task.text, !inside && pages(task)].filter(Boolean).join(', ')}`), href: address(c, part, inside && task.open) }; }
     if (step !== 'grammar' && left.some(t => t.step === 'grammar')) return null;
   }
   return null;
@@ -69,7 +74,7 @@ export function wordsSoFar() {
 export function usesOf(id) {
   const tag = `#${id.toString(36)}}`;
   return everyLesson().flatMap(({ c, part }) => [
-    ...(part.words?.some(w => w.id === id) ? [{ text: part.name, href: address(c, part, 'words') }] : []),
-    ...(part.grammar ?? []).filter(g => JSON.stringify(g.examples ?? '').includes(tag)).map(g => ({ text: `${part.name}, ${g.title}`, href: address(c, part, `grammar/${g.id}`) })),
+    ...(part.words?.some(w => w.id === id) ? [{ text: fullName(c, part), href: address(c, part, 'words') }] : []),
+    ...(part.grammar ?? []).filter(g => JSON.stringify(g.examples ?? '').includes(tag)).map(g => ({ text: `${fullName(c, part)}, ${plain(g.title)}`, href: address(c, part, `grammar/${g.id}`) })),
   ]);
 }

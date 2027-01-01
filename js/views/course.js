@@ -188,7 +188,7 @@ const PARTS = {
     await store.setMark(go.task.id, 1);
     const left = part.tasks.filter(t => !t.extra && !course.isDone(t));
     return [good === part.selftest.length ? h('p', 'You can do this lesson.') : h('p', 'Look at the ones you missed, then try again tomorrow.'),
-      good === part.selftest.length && left.length > 0 && h('button', { type: 'button', onclick: async () => { for (const t of left) await store.setMark(t.id, 1); location.hash = course.address(part.c, part); } }, `Tick off the rest of ${part.name.toLowerCase()}`), go.onward()];
+      good === part.selftest.length && left.length > 0 && h('button', { type: 'button', onclick: async () => { for (const t of left) await store.setMark(t.id, 1); location.hash = course.address(part.c, part); } }, `Tick off the rest of ${course.midName(part.name)}`), go.onward()];
   }),
 };
 
@@ -201,7 +201,7 @@ function video(t, place) {
     if (open) return;
     if (!navigator.onLine) { toast('Videos need a connection.'); return; }
     // YouTube won't play without knowing which site it's on, and the rest of the app sends no address at all.
-    const el = h('div.player', h('iframe', { src: `https://www.youtube-nocookie.com/embed/${t.video}?autoplay=1&rel=0`, title: t.text, allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin' }),
+    const el = h('div.player', h('iframe', { src: `https://www.youtube-nocookie.com/embed/${t.video}?autoplay=1&rel=0`, title: plain(t.text), allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin' }),
       h('a', { href: `https://www.youtube.com/watch?v=${t.video}`, target: '_blank', rel: 'noopener' }, 'Open in YouTube'));
     el.close = () => { el.remove(); b.setAttribute('aria-expanded', 'false'); b.replaceChildren(icon('play'), h('span', 'Watch')); };
     place().append(el); b.setAttribute('aria-expanded', 'true'); b.replaceChildren(icon('close'), h('span', 'Close'));
@@ -209,26 +209,27 @@ function video(t, place) {
   return b;
 }
 function taskRow({ c, week, part }, t, changed) {
-  const id = `task-${t.id}`, book = c.books?.[t.book], inside = t.open && part[t.open], all = t.need && course.testsTo(c, week);
+  const id = `task-${t.id}`, book = c.books?.[t.book], inside = t.open && part[t.open], all = t.need && course.testsTo(c, week, t), many = t.refs?.length > 0;
   const box = h('input', { type: 'checkbox', id, checked: course.isDone(t), onchange: async () => { await store.setMark(t.id, box.checked ? 1 : 0); changed(); } });
   const facts = [
     t.extra && 'Optional',
+    many && `In ${book?.name ?? 'the book'}`,
     t.pages && !canOpen(book) && `${inside ? 'Also in' : 'In'} ${book?.name ?? 'the book'}, ${course.pages(t)}${book?.add ? ` (PDF page ${t.pages[0] + book.add})` : ''}`,
     (t.open === 'practice' || t.open === 'selftest') && inside && course.isDone(t) && `${course.right(inside)} of ${inside.length} right last time`,
     all && `${plural(all.length, 'question')}. Aim for ${course.needed(t, all.length)}`,
     t.words && state.words.size > 0 && (p => `${p.passed.toLocaleString()} of ${p.total.toLocaleString()} so far, or ${Math.floor(100 * p.passed / p.total)}%`)(words.progress(words.jlptList(t.words))),
   ].filter(Boolean).join('. ');
   const to = inside ? course.address(c, part, t.open) : all && course.address(c, part, 'redo');
-  const main = h('div.task-main', h('label.task-name', { for: id }, mixed(t.text, false)), /^[\w-]{11}$/.test(t.video ?? '') && video(t, () => main), to && h('a.button.plain', { href: to, 'aria-label': `Open ${t.text}` }, 'Open'), (facts || (t.pages && canOpen(book))) && h('div.task-tips', facts, t.pages && canOpen(book) && bookLink(book, t.pages.join('-'))));
+  const main = h('div.task-main', h('label.task-name', { for: id }, t.name && `${t.name}: `, mixed(t.text, false)), /^[\w-]{11}$/.test(t.video ?? '') && video(t, () => main), to && h('a.button.plain', { href: to, 'aria-label': `Open ${plain(t.text)}` }, 'Open'), (facts || (t.pages && canOpen(book))) && h('div.task-tips', facts, t.pages && canOpen(book) && bookLink(book, t.pages.join('-')), many && t.refs.map(([name, pages]) => bookLink(book, pages, mixed(name, false)))));
   return h('li.task', box, main);
 }
 function lessonView(at, tab, spot) {
   const { c, week } = at, part = { ...at.part, c }, rooms = part.tasks.filter(t => t.open && part[t.open]?.length !== 0 && part[t.open]), room = rooms.find(t => t.open === tab);
   const list = course.lessonsOf(c), i = list.findIndex(l => l.part === at.part), all = tab === 'redo' && part.tasks.find(t => t.need);
-  const head = (...more) => h('header', h('div.top', h('h1', part.title ? `${part.name}: ${part.title}` : part.name), !more.length && h('a', { href: `#/course/${c.id}` }, 'All lessons')), more);
+  const head = (...more) => h('header', h('div.top', h('h1', part.name, part.title && [': ', mixed(part.title, false)]), !more.length && h('a', { href: `#/course/${c.id}` }, 'All lessons')), more);
   const tabs = rooms.length > 0 && h('nav.tabs', { 'aria-label': part.name }, h('a', { href: course.address(c, part), 'aria-current': room ? null : 'page' }, 'Overview'), rooms.map(t => h('a', { href: course.address(c, part, t.open), 'aria-current': t === room ? 'page' : null }, { words: 'Words', dialogue: 'Dialogue', grammar: 'Grammar', practice: 'Practice', reading: 'Reading', selftest: 'Self-test' }[t.open] ?? t.text)));
   if (all) {
-    const tests = course.testsTo(c, week), need = course.needed(all, tests.length);
+    const tests = course.testsTo(c, week, all), need = course.needed(all, tests.length);
     return page(head(h('a', { href: course.address(c, part) }, 'Stop')), runner(`${c.id}/${part.id}`, tests, async good => { await store.setMark(all.id, 1); return [h('p', good >= need ? part.pass : `You needed ${need}. ${part.fail ?? ''}`), h('a.button', { href: course.address(c, part) }, `Back to the ${part.name}`)]; }));
   }
   if (room) {
@@ -244,8 +245,8 @@ function lessonView(at, tab, spot) {
   const say_ = h('p.quiet'), bar = h('i'), update = () => { const p = course.progress([part]); say_.textContent = `${p.done} of ${p.of} done`; bar.style.width = `${p.of ? 100 * p.done / p.of : 0}%`; };
   update();
   const near = n => list[n] && h('a', { href: course.address(c, list[n].part) }, list[n].part.name);
-  return page(h('header', h('div.top', h('h1', part.title ? `${part.name}: ${part.title}` : part.name), h('a', { href: `#/course/${c.id}` }, 'All lessons')), tabs),
-    part.about && h('p', mixed(part.about)), part.note && h('p', part.note),
+  return page(h('header', h('div.top', h('h1', part.name, part.title && [': ', mixed(part.title, false)]), h('a', { href: `#/course/${c.id}` }, 'All lessons')), tabs),
+    part.about && part.about !== part.tasks[0]?.text && h('p', mixed(part.about)), part.note && h('p', mixed(part.note)),
     part.goals?.length > 0 && h('div', h('h3', 'After this you can'), h('ul.notes', part.goals.map(g => h('li', mixed(g))))),
     h('div', say_, h('div.meter.big', { 'aria-hidden': 'true' }, bar)), h('ul.tasks', part.tasks.map(t => taskRow({ c, week, part }, t, update))),
     h('nav.pager', { 'aria-label': 'Lessons' }, near(i - 1) || h('span'), near(i + 1)));
@@ -265,13 +266,16 @@ const none = () => h('main.page', h('h1', 'Lessons'), h('p', 'Lessons load from 
 function overview(c) {
   const next = course.next(c), now = course.thisWeek(c), others = course.courses().filter(x => x !== c), today = (routine.dateOf(store.today()).getDay() + 6) % 7;
   const names = routine.weekOf(store.today()).map(d => routine.dateOf(d).toLocaleDateString([], { weekday: 'long' }));
-  const row = (week, part) => { const p = course.progress([part]); return h('li', h('a', { href: course.address(c, part) }, h('b', part.name), h('span.quiet', p.done === p.of ? 'Done' : `${p.done} of ${p.of}`), h('span.quiet', part.title ?? (part.about ? mixed(part.about, false) : '')), p.done > 0 && meter(p))); };
+  const row = (week, part) => { const p = course.progress([part]); return h('li', h('a', { href: course.address(c, part) }, h('b', part.name), h('span.quiet', p.done === p.of ? 'Done' : `${p.done} of ${p.of}`), h('span.quiet', mixed(part.title ?? part.about ?? '', false)), p.done > 0 && meter(p))); };
+  // In a long course only the week it's planned for and the week you've reached start open.
+  const long = course.lessonsOf(c).length > 40, kind = w => `course-week${w === now ? '.now' : ''}`;
+  const fold = (w, name, when, ...body) => (long ? h(`details.${kind(w)}`, { open: w === now || w === next?.week }, h('summary', name, when, w.name && h('span.week-name', w.name), meter(course.progress(course.partsOf(w)))), body) : h(`section.${kind(w)}`, h('div.row', name, when), body));
   return page(h('header', h('div.top', h('h1', c.name))), c.about && h('p', c.about),
     next ? h('a.next-up', { href: next.href }, h('span', course.total(c).done ? 'Carry on with' : 'Start with'), h('b', next.text), icon('next')) : h('p.break', 'You’ve finished every lesson here.'),
-    c.weeks.map((w, i) => h(`section.course-week${w === now ? '.now' : ''}`, h('div.row', h('h2', `Week ${i + 1}`), h('span.quiet', w === now ? 'This week' : course.starts(c, w) ? `From ${day(course.starts(c, w))}` : '')),
-      w === now && w.note && h('p', w.note), w === now && w.days?.length === 7 && h('div', h('p', h('b', `${names[today]}: `), w.days[today]), h('details', h('summary', 'Day by day'), h('ol.days', w.days.map((text, n) => h('li', { 'aria-current': n === today ? 'date' : null }, h('b', names[n]), h('span', text)))))),
+    c.weeks.map((w, i) => fold(w, h('h2', `Week ${i + 1}`), h('span.quiet', w === now ? 'This week' : course.starts(c, w) ? `From ${day(course.starts(c, w))}` : ''),
+      w === now && w.note && h('p', mixed(w.note)), w === now && w.days?.length === 7 && h('div', h('p', h('b', `${names[today]}: `), w.days[today]), h('details', h('summary', 'Day by day'), h('ol.days', w.days.map((text, n) => h('li', { 'aria-current': n === today ? 'date' : null }, h('b', names[n]), h('span', text)))))),
       h('ol.weeks', course.partsOf(w).map(p => row(w, p))))),
-    c.tips?.length > 0 && h('details', h('summary', 'How to use these lessons'), h('ul.tips', c.tips.map(([lead, text]) => h('li', h('b', lead), ' ', text)))),
+    c.tips?.length > 0 && h('details', h('summary', 'How to use these lessons'), h('ul.tips', c.tips.map(([lead, text]) => h('li', h('b', lead), ' ', mixed(text))))),
     others.length > 0 && h('section', h('h2', 'Other lessons'), h('ul', others.map(x => h('li', h('a', { href: `#/course/${x.id}` }, x.name))))),
     c.credit && h('p.quiet', c.credit), state.gh && h('button.link', { type: 'button', onclick: check }, 'Check for new lessons'));
 }
@@ -291,11 +295,11 @@ function entries() {
   const list = [], add = (kind, title, sub, href, ...text) => list.push({ kind, title, sub, href, text: text.flat(3).filter(Boolean).flatMap(t => [plain(t), spoken(t)]).join('\n').toLowerCase() });
   for (const { c, part } of course.everyLesson()) {
     for (const g of part.grammar ?? []) {
-      add('Grammar', g.title, `${part.name}. ${g.meaning ?? ''}`, course.address(c, part, `grammar/${g.id}`), g.title, g.meaning, g.pattern, g.body, g.notes, g.table?.rows);
+      add('Grammar', g.title, `${course.fullName(c, part)}. ${g.meaning ?? ''}`, course.address(c, part, `grammar/${g.id}`), g.title, g.meaning, g.pattern, g.body, g.notes, g.table?.rows);
       for (const e of g.examples ?? []) add('Sentences', e.ja, e.en, course.address(c, part, `grammar/${g.id}`), e.ja, e.en);
     }
     for (const l of part.dialogue?.lines ?? []) add('Sentences', l.ja, l.en, course.address(c, part, 'dialogue'), l.ja, l.en);
-    if (part.reading) add('Reading', part.reading.title ?? part.name, part.name, course.address(c, part, 'reading'), part.reading.title, part.reading.text, part.reading.translation);
+    if (part.reading) add('Reading', part.reading.title ?? part.name, course.fullName(c, part), course.address(c, part, 'reading'), part.reading.title, part.reading.text, part.reading.translation);
   }
   index = { sha: state.course?.sha, list };
   return list;
@@ -311,5 +315,5 @@ export function lessonSearch(q) {
 /** Every grammar point, lesson by lesson. */
 export function grammarIndex() {
   const list = course.everyLesson().filter(l => l.part.grammar?.length);
-  return h('div.word-lists', { 'data-furigana': usual() }, list.length ? list.map(({ c, part }) => h('section', h('h2', part.name), h('ul.shelf', part.grammar.map(g => h('li', h('a', { href: course.address(c, part, `grammar/${g.id}`) }, mixed(g.title, false)), h('p.quiet', mixed(g.meaning ?? '', false))))))) : h('p', 'Your lessons don’t have any grammar pages yet.'));
+  return h('div.word-lists', { 'data-furigana': usual() }, list.length ? list.map(({ c, part }) => h('section', h('h2', course.fullName(c, part)), h('ul.shelf', part.grammar.map(g => h('li', h('a', { href: course.address(c, part, `grammar/${g.id}`) }, mixed(g.title, false)), h('p.quiet', mixed(g.meaning ?? '', false))))))) : h('p', 'Your lessons don’t have any grammar pages yet.'));
 }

@@ -21,7 +21,7 @@ export const commonRows = () => h('ul.lists', THOUSANDS.map(i => listRow(nth(i),
 /** One list for each lesson that has words. */
 const withWords = () => course.everyLesson().filter(l => l.part.words?.length);
 const wordsIn = part => part.words.map(w => state.words.get(w.id)).filter(Boolean);
-export const lessonRows = () => h('ul.lists.wide', withWords().map(({ c, part }) => listRow(part.name, `#/list/${c.id}-${part.id}`, wordsIn(part))));
+export const lessonRows = () => h('ul.lists.wide', withWords().map(({ c, part }) => listRow(course.fullName(c, part), `#/list/${c.id}-${part.id}`, wordsIn(part))));
 export const hasLessonWords = () => withWords().length > 0;
 
 /** The vocabulary section's own page. */
@@ -44,7 +44,7 @@ export function listView(key) {
   const n = Number(/^n([1-5])$/.exec(key)?.[1]), i = Number(key) - 1;
   if (!state.words.size) return missing();
   const own = withWords().find(l => `${l.c.id}-${l.part.id}` === key);
-  if (own) { const list = wordsIn(own.part), p = words.progress(list); return h('main.page', h('header.pager', h('a', { href: course.address(own.c, own.part) }, own.part.name), h('h1', `Words in ${own.part.name.toLowerCase()}`), h('span')), h('p.quiet', `${plural(p.total, 'word')}, ${p.started.toLocaleString()} started and ${p.passed.toLocaleString()} passed.`), longSheet(list, { sub: true, words: true })); }
+  if (own) { const list = wordsIn(own.part), p = words.progress(list); return h('main.page', h('header.pager', h('a', { href: course.address(own.c, own.part) }, own.part.name), h('h1', `Words in ${course.midName(course.fullName(own.c, own.part))}`), h('span')), h('p.quiet', `${plural(p.total, 'word')}, ${p.started.toLocaleString()} started and ${p.passed.toLocaleString()} passed.`), longSheet(list, { sub: true, words: true })); }
   if (!n && !(i >= 0 && i < 10)) return h('main.page', h('h1', 'List not found'), h('a', { href: '#/browse?in=words' }, 'All words'));
   const list = n ? words.jlptList(n).sort((a, b) => (a.f || 1e6) - (b.f || 1e6)) : words.commonList(i * 1000 + 1, (i + 1) * 1000), p = words.progress(list);
   const go = (to, text) => (to ? h('a', { href: `#/list/${to}` }, text) : h('span'));

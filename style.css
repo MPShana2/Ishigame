@@ -13,7 +13,7 @@
   --moss: #2b6a4d; --moss-deep: #215440; --on-moss: #fff; --start: #2b6a4d; --start-deep: #215440;
   --r: #0b617b; --k: #a62a45; --v: #5b3c94; --w: #7a5108;
   --r-fill: #0f7391; --k-fill: #b92a48; --v-fill: #5e3a9c; --w-fill: #855a0f;
-  --good: #2b6a4d; --bad: #9c2f16; --bad-wash: #f3ddd4; --good-wash: #d8ebdf;
+  --good: #2b6a4d; --bad: #9c2f16; --bad-wash: #f3ddd4; --good-wash: #d8ebdf; --tint: 16%;
   --jp-system: 'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Sans', 'Yu Gothic UI', 'Yu Gothic', Meiryo, sans-serif;
   --kanji: Klee, var(--jp-system); --quiz-kanji: var(--kanji); --scale: 1;
   --cell: 3.1rem;
@@ -22,12 +22,12 @@
   --bg: #17231f; --paper: #1f2e2a; --ink: #d8e2dc; --quiet: #a3b5ad; --rule: #46645a; --edge: #6d9081; --guide: #2e4540;
   --moss: #86c8a2; --moss-deep: #a3d9b9; --on-moss: #10211a; --start: #2c7051; --start-deep: #36845f;
   --r: #58b9d3; --k: #ee8093; --v: #b49bee; --w: #dcb060; --r-fill: #106a85; --k-fill: #a52d47; --v-fill: #5d429d; --w-fill: #7a5414;
-  --good: #86c8a2; --bad: #f09a7e; --bad-wash: #48261c; --good-wash: #1f4433; } }
+  --good: #86c8a2; --bad: #f09a7e; --bad-wash: #48261c; --good-wash: #1f4433; --tint: 42%; } }
 :root[data-theme=dark] { color-scheme: dark;
   --bg: #17231f; --paper: #1f2e2a; --ink: #d8e2dc; --quiet: #a3b5ad; --rule: #46645a; --edge: #6d9081; --guide: #2e4540;
   --moss: #86c8a2; --moss-deep: #a3d9b9; --on-moss: #10211a; --start: #2c7051; --start-deep: #36845f;
   --r: #58b9d3; --k: #ee8093; --v: #b49bee; --w: #dcb060; --r-fill: #106a85; --k-fill: #a52d47; --v-fill: #5d429d; --w-fill: #7a5414;
-  --good: #86c8a2; --bad: #f09a7e; --bad-wash: #48261c; --good-wash: #1f4433; }
+  --good: #86c8a2; --bad: #f09a7e; --bad-wash: #48261c; --good-wash: #1f4433; --tint: 42%; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -170,6 +170,10 @@ summary { cursor: pointer; color: var(--moss); padding: .35rem 0; }
 .answer-box { flex: 1; min-width: 0; font-size: 1.45rem; text-align: center; height: 3.4rem; }
 .answer-box:lang(ja) { font-family: var(--kanji); }
 .answer-box:focus-visible { outline: 0; border-color: var(--moss); }
+/* Coloured like the band above it: solid when Japanese is wanted, a tint for a meaning. Marked answers keep their own colours. */
+:is(.part-m, .part-l) .answer-box:not(.good, .bad) { background: color-mix(in srgb, var(--f) var(--tint), var(--paper)); border-color: var(--c); }
+:is(.part-r, .part-e) .answer-box:not(.good, .bad) { background: var(--f); border-color: var(--c); color: #fff; caret-color: #fff; }
+:is(.part-r, .part-e) .answer-box:not(.good, .bad)::placeholder { color: #ffffffc4; opacity: 1; }
 .answer-box.good { background: var(--good-wash); border-color: var(--good); } .answer-box.bad { background: var(--bad-wash); border-color: var(--bad); }
 .go { width: 3.6rem; height: 3.4rem; padding: 0; flex: none; }
 .message { text-align: center; padding: .15rem 1rem; max-width: 36rem; margin: 0 auto; min-height: 3.2rem; }

@@ -152,6 +152,18 @@ summary { cursor: pointer; color: var(--moss); padding: .35rem 0; }
   .home > .top { grid-column: 1 / -1; }
 }
 
+/* ---- today ---- */
+.tasks { background: var(--paper); box-shadow: 0 0 0 1px var(--rule); }
+.task { display: flex; gap: .8rem; padding: .85rem 1rem; } .task + .task { border-top: 1px solid var(--rule); }
+.task input[type=checkbox] { width: 1.6rem; height: 1.6rem; margin: .4rem 0 0; } .task-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; }
+.task-name { flex: 1 1 5rem; min-width: 0; font-weight: 700; font-size: 1.12rem; line-height: 1.3; cursor: pointer; } .task-tips { flex: 1 0 100%; display: grid; gap: .25rem; color: var(--quiet); line-height: 1.4; } .task-tips:empty { display: none; }
+.task-time { display: flex; align-items: center; gap: .4rem; white-space: nowrap; color: var(--quiet); font-variant-numeric: tabular-nums lining-nums; }
+.task-time input[type=number] { width: 3.4rem; min-height: 2.4rem; padding: .2rem .5rem; text-align: right; background: var(--bg); appearance: textfield; -moz-appearance: textfield; } .task-time input::-webkit-inner-spin-button { display: none; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; margin: .2rem 0 .8rem; text-align: center; font-size: .95rem; } .week .level-link { font-size: 1.06rem; } .week a[aria-current] { background-color: var(--good-wash); }
+.stage { display: grid; gap: .5rem; } .stage h2 { margin: 0 !important; }
+.shelf { margin-bottom: .6rem; } .shelf li { padding: .6rem 0; border-top: 1px solid var(--rule); } .shelf li > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; } .shelf a { font-weight: 700; } .shelf span { flex: none; } .shelf .round { align-self: center; margin: -.4rem 0; }
+fieldset > .actions + .quiet { margin-top: .5rem; } .edit-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; } .edit-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .8rem 1rem; background: var(--paper); box-shadow: 0 0 0 1px var(--rule); } .edit-steps input { background: var(--bg); } .step-name { flex: 1 1 14rem; min-width: 0; } .step-tools { display: flex; margin-left: auto; color: var(--moss); }
+
 /* ---- quiz ---- */
 /* One band carries both signals: its colour is the kind of item, light means "meaning" and solid means "reading". */
 .quiz { --c: var(--r); --f: var(--r-fill); min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }

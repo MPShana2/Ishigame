@@ -1,6 +1,6 @@
 // Everything the app remembers. Lives in the browser's own database (IndexedDB) on this device.
 import * as srs from './srs.js';
-import { emptySave, mergeSaves, mergeRecord } from './merge.js';
+import { emptySave, mergeSaves, mergeRecord, mergeLog } from './merge.js';
 
 /** Each section of the app owns a range of item ids: from, up to but not including. Kanji ids are WaniKani's, word ids are JMdict's. */
 export const OWNS = { kanji: [0, 1e6], words: [1e6, 1e7] };
@@ -51,6 +51,7 @@ export const DEFAULTS = {
   hideTranslations: true, showMnemonics: true, showPitch: true, onInKatakanaDisplay: false,
   wordsPerDay: 10, wordOrder: 'common', wordLevel: 5, wordFilter: 'all', wordSkip: true, askMeaning: true, askRecall: true, askListening: true,
   furigana: 'new', furiganaFrom: 'started', furiganaWords: true,
+  routine: null, stage: 1, links: [], // the Today page: null is the routine in plan.js
 };
 /** Settings that belong to this device only. */
 /** Saved settings on top of the defaults. An older version called the set size `reviewMax`. */
@@ -262,7 +263,8 @@ export async function rollback(id, rec, unlocked) {
   tell();
   emit('progress');
 }
-export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const dayOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const today = () => dayOf(new Date());
 export async function countDay(lessons, reviews, right) {
   const mine = state.head.days[state.device] ??= {}, d = mine[today()] ??= [0, 0, 0];
   d[0] += lessons; d[1] += reviews; d[2] += right;
@@ -270,10 +272,18 @@ export async function countDay(lessons, reviews, right) {
   for (const k of Object.keys(mine)) if (!keep.includes(k)) delete mine[k];
   await saveHead();
 }
-export function todayTotals() {
+/** Lessons, reviews and right answers on one day, over every device. */
+export function dayTotals(day = today()) {
   const out = [0, 0, 0];
-  for (const days of Object.values(state.head.days)) (days[today()] ?? []).forEach((v, i) => { out[i] += v; });
+  for (const days of Object.values(state.head.days)) (days[day] ?? []).forEach((v, i) => { out[i] += v; });
   return out;
+}
+/** Write down one step of the daily routine. */
+export async function setLog(day, step, minutes, done) {
+  const steps = state.head.log[day] ??= {};
+  steps[step] = [minutes, done ? 1 : 0, Math.max(now(), (steps[step]?.[2] ?? 0) + 1)];
+  await saveHead();
+  emit('log');
 }
 export async function setNote(id, patch) {
   const n = { syn: [], mn: '', rn: '', ...state.notes.get(id), ...patch, u: srs.after(state.notes.get(id), now()) };
@@ -337,6 +347,7 @@ async function replaceSave(save, from = 'progress') {
       if (saved.vacU > state.head.vacU) Object.assign(state.head, { vac: saved.vac, vacU: saved.vacU });
       state.head.base = Math.max(state.head.base, saved.base);
       for (const [dev, days] of Object.entries(saved.days ?? {})) state.head.days[dev] = { ...days, ...(dev === state.device ? null : state.head.days[dev]) };
+      state.head.log = mergeLog(state.head.log, saved.log);
       m.get('settings').onsuccess = x => { if ((x.target.result?.u ?? 0) > state.settingsU) { state.settings = readSettings(x.target.result.values, x.target.result.u); state.settingsU = x.target.result.u; } };
       items.getAll().onsuccess = r => {
         for (const { id, ...rec } of r.target.result) state.recs.set(id, mergeRecord(state.recs.get(id), rec));
@@ -390,7 +401,7 @@ export async function loadSnapshot(snap) {
 }
 
 /** Before joining a repo that holds different progress: drop this device's, or make it the one everyone follows. */
-export async function forgetProgress() { state.head.epoch = 0; await replaceSave({ ...emptySave(), notes: Object.fromEntries(state.notes) }, 'remote'); }
+export async function forgetProgress() { state.head.epoch = 0; await replaceSave({ ...emptySave(), notes: Object.fromEntries(state.notes), log: state.head.log }, 'remote'); }
 export async function claimProgress(otherEpoch) { state.head.epoch = Math.max(now(), otherEpoch + 1); await saveHead(); }
 
 export async function eraseDevice() {

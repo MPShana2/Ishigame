@@ -1,7 +1,8 @@
 # Ishigame
 
-A personal Japanese study app that installs from the browser on Android and Windows, works offline, and syncs your progress through a private GitHub repo you own. It's split into sections that share one review schedule, one sync file and one quiz screen:
+A personal Japanese study app that installs from the browser on Android and Windows, works offline, and syncs your progress through a private GitHub repo you own. Kanji and Vocabulary share one review schedule, one sync file and one quiz screen:
 
+- **Today:** a daily routine to tick off, the minutes you spend on each part, and links to places to study outside the app.
 - **Kanji:** radicals, kanji and the words built from them, level by level. These lessons are frozen in the private repo, and none of their content is stored in this public one.
 - **Vocabulary:** 10,000 of the most common words and the JLPT N5 to N1 lists, from open dictionary data. Reviews go Japanese to English, English to Japanese, and by ear.
 
@@ -41,6 +42,8 @@ Plain HTML, CSS and JavaScript with no build step.
 | File | What it does |
 |---|---|
 | `js/sections.js` | The list of sections, and how to add one |
+| `js/plan.js` | The routine to start from, the stages and the resource links. Plain text, easy to change |
+| `js/routine.js` | The Today page's routine, ticks and minutes |
 | `js/words.js` | The Vocabulary section: what comes next, and which answers count |
 | `js/furigana.js` | Readings above kanji you haven't studied |
 | `tools/build-words.py`, `tools/furigana.py` | Make `data/words.json` and `data/sentences.json` |

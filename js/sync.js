@@ -115,7 +115,7 @@ export function syncNow() {
 export function schedule(ms = 15000) { if (!state.gh) return; clearTimeout(timer); timer = setTimeout(syncNow, ms); }
 
 export function startSync() {
-  onChange(what => { if (what === 'progress' || what === 'notes' || what === 'settings') schedule(); });
+  onChange(what => { if (what === 'progress' || what === 'notes' || what === 'settings' || what === 'log') schedule(); });
   addEventListener('online', () => syncNow());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' ? timer && !running : Date.now() - status.at > 60000) syncNow(); });
   syncNow();

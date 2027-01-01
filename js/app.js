@@ -39,7 +39,7 @@ function applyLook() {
   root.style.setProperty('--kanji', `${FONTS[l.kanjiFont][0]}, var(--jp-system)`);
   try { localStorage.setItem('ishigame-look', JSON.stringify([l.theme, l.textSize])); } catch { /* private window: early.js does without */ }
   const dark = l.theme === 'dark' || (l.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name=theme-color]').content = dark ? '#152220' : '#E3E9E4';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#17231F' : '#E3E9E4';
   // Fetch the extra lettering now, so it's there later without a connection.
   for (const f of FONTS[l.kanjiFont]) if (f.startsWith('"')) document.fonts.load(`20px ${f}`, '石').catch(() => {});
 }

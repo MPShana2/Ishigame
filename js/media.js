@@ -3,6 +3,7 @@ import { state, idb } from './store.js';
 import { h, svg, icon, toast } from './ui.js';
 import { toHira } from './answers.js';
 import { levelSounds, keep } from './sounds.js';
+import { isRecorded, recording } from './recordings.js';
 
 const cache = {};
 export const data = name => (cache[name] ??= fetch(`data/${name}.json`).then(r => r.json()).catch(() => { delete cache[name]; return {}; }));
@@ -13,6 +14,8 @@ globalThis.speechSynthesis?.getVoices(); // the first call only starts loading t
 const jaVoice = () => globalThis.speechSynthesis?.getVoices().find(v => v.lang.startsWith('ja'));
 /** Whether this device can read Japanese aloud by itself. */
 export const canSpeak = () => !!jaVoice();
+/** Whether a word from the Vocabulary section can be heard at all, from a recording or this device's voice. */
+export const canHear = word => canSpeak() || isRecorded(word.id);
 /** Read any Japanese text aloud. False when the device has no voice for it. */
 export function say(text) {
   const voice = jaVoice();
@@ -37,25 +40,39 @@ export async function audioBlob(url, level) {
   if (state.local.keepAudio) await keep(level, sounds).catch(() => {});
   return blob;
 }
+/** Play a recording. False if the browser wouldn't, which it may not before the page has been touched. */
+async function play(blob) {
+  const sound = player = new Audio(URL.createObjectURL(blob));
+  sound.onended = sound.onpause = () => URL.revokeObjectURL(sound.src);
+  return sound.play().then(() => true, () => false);
+}
+const onMobileData = () => navigator.connection?.type === 'cellular';
+/** A word's recording. With a voice on this device to fall back on, it isn't worth waiting long for the first download. */
+function spokenWord(word, reading, quiet) {
+  if (word.t !== 'w' || (reading && reading !== word.r[0]?.[0])) return null; // it's only ever the first reading that was recorded
+  const found = recording(word.id, { onlyKept: quiet && onMobileData() }).catch(() => null);
+  return canSpeak() ? Promise.race([found, new Promise(r => setTimeout(r, 1500, null))]) : found;
+}
 export async function playWord(subject, detail, reading, quiet = false) {
   player?.pause();
+  globalThis.speechSynthesis?.cancel();
   const mine = ++turn;
+  const said = await spokenWord(subject, reading, quiet);
+  if (mine !== turn) return; // another word was played while this one was loading
+  if (said && (await play(said) || mine !== turn)) return;
   const pick = detail?.au?.length ? choose(detail.au, reading) : null;
   if (pick) {
     try {
       const own = await idb.get('audio', pick[0]);
-      if (!own && quiet && navigator.connection?.type === 'cellular') throw new Error('audio'); // a level is several megabytes, so don't fetch one unasked on mobile data
+      if (!own && quiet && onMobileData()) throw new Error('audio'); // a level is several megabytes, so don't fetch one unasked on mobile data
       const blob = own ?? await audioBlob(pick[0], detail.audioLevel ?? subject.l);
-      if (mine !== turn) return; // another word was played while this one was loading
-      const sound = player = new Audio(URL.createObjectURL(blob));
-      sound.onended = sound.onpause = () => URL.revokeObjectURL(sound.src);
-      await sound.play();
-      return;
+      if (mine !== turn) return;
+      if (await play(blob) || mine !== turn) return;
     } catch { if (mine !== turn) return; /* offline and not saved: fall through to the device's own voice */ }
   }
   const text = reading || subject.r.find(r => r[1])?.[0] || subject.c;
   if (say(text)) return;
-  if (!quiet) toast(subject.t === 'w' ? 'This device has no Japanese voice. Add one in its text-to-speech settings.' : 'No sound saved for this word. It will play when you’re online.', { ms: 5000 });
+  if (!quiet) toast(isRecorded(subject.id) ? 'This word’s recording isn’t on this device yet. It will play when you’re online.' : subject.t === 'w' ? 'This device has no Japanese voice. Add one in its text-to-speech settings.' : 'No sound saved for this word. It will play when you’re online.', { ms: 5000 });
 }
 export const soundButton = (subject, detail, reading) => h('button.round', { type: 'button', 'aria-label': `Play ${reading}`, onmousedown: e => e.preventDefault(), onclick: () => playWord(subject, detail, reading) }, icon('sound'));
 

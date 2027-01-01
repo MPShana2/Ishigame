@@ -9,6 +9,8 @@ import { SECTIONS } from './sections.js';
 import { homeView } from './views/home.js';
 import { todayView, routineView } from './views/today.js';
 import { courseView } from './views/course.js';
+import { booksView } from './views/books.js';
+import { bookView } from './views/reader.js';
 import { courses } from './course.js';
 import { kanjiView } from './views/kanji.js';
 import { wordsView, listView } from './views/words.js';
@@ -26,7 +28,7 @@ let cleanup = null, practice = null, installEvent = null, syncing = false, drawn
 /** Each section's page, by the key it has in sections.js. */
 const PAGES = { kanji: kanjiView, words: wordsView };
 const TABS = [['home', 'Home', 'home'], ['today', 'Today', 'today'], ...SECTIONS.map(s => [s.key, s.name, null, s.mark]), ['course', 'Lessons', null, '課'], ['browse', 'Browse', 'browse'], ['practice', 'Practice', 'practice'], ['settings', 'Settings', 'settings']];
-const OWNER = { level: 'browse', stage: 'browse', item: 'browse', list: 'browse', lessons: 'home' };
+const OWNER = { level: 'browse', stage: 'browse', item: 'browse', list: 'browse', lessons: 'home', books: 'course' };
 // A phone hasn't room for every tab, so kanji and vocabulary are reached from Home there.
 nav.append(...TABS.map(([key, label, ic, mark]) => h(`a${PAGES[key] ? '.section-tab' : ''}`, { href: `#/${key}`, 'data-tab': key }, mark ? h('span.mark', { lang: 'ja', 'aria-hidden': 'true' }, mark) : icon(ic), h('span', label))));
 
@@ -58,6 +60,7 @@ async function route() {
   switch (name) {
     case 'today': return arg === 'edit' ? routineView() : todayView(arg);
     case 'course': return courseView(path.split('/').slice(1));
+    case 'books': return arg ? bookView(arg) : booksView(query);
     case 'reviews': {
       const key = PAGES[arg] ? arg : 'kanji';
       if (!Session.tidy('review', key)) {
@@ -116,7 +119,7 @@ async function render() {
   nav.dataset.section = PAGES[name] ? 'yes' : ''; // so Home lights up where the section has no tab of its own
   for (const a of nav.children) { const on = a.dataset.tab === (OWNER[name] ?? name); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
   drawn = Date.now();
-  if (name !== 'browse') scrollTo(0, 0);
+  if (name !== 'browse') scrollTo(0, view.at ?? 0);
 }
 /** Home, Today or a section's page: the ones that keep themselves up to date. */
 const onToday = () => location.hash === '#/today';

@@ -3,7 +3,7 @@
 A personal Japanese study app that installs from the browser on Android and Windows, works offline, and syncs your progress through a private GitHub repo you own. Kanji and Vocabulary share one review schedule, one sync file and one quiz screen:
 
 - **Today:** a daily routine to tick off, the minutes you spend on each part, and links to places to study outside the app.
-- **Lessons:** courses to work through, with words, grammar, a dialogue, practice and self-tests. Their text is in the private repo, and this one only holds the code that shows them. See [Lessons](#lessons).
+- **Lessons:** courses to work through, with words, grammar, a dialogue, practice and self-tests, and a shelf of books to read beside them. All of it is in the private repo, and this one only holds the code that shows it. See [Lessons](#lessons) and [Books and recordings](#books-and-recordings).
 - **Kanji:** radicals, kanji and the words built from them, level by level. These lessons are frozen in the private repo, and none of their content is stored in this public one.
 - **Vocabulary:** 10,000 of the most common words and the JLPT N5 to N1 lists, from open dictionary data. Reviews go Japanese to English, English to Japanese, and by ear.
 
@@ -27,7 +27,8 @@ A personal Japanese study app that installs from the browser on Android and Wind
 
 ## Good to know
 
-- Vocabulary uses the device's own Japanese voice, or a recording when the kanji section has one. On Android it's under **Settings > General management > Text-to-speech** or similar. Without a voice, listening questions are skipped.
+- Vocabulary plays a recording of a word when there is one, and uses the device's own Japanese voice for the rest. On Android the voice is under **Settings > General management > Text-to-speech** or similar. Without a voice, listening questions are only asked for words that have a recording.
+- On mobile data, recordings that aren't on the device yet aren't fetched on their own. To have them all ready, use **Save them all on this device** in the vocabulary settings.
 - Reviews done offline sync the next time the app is open with a connection.
 - If the same item is reviewed on two offline devices, the later review counts.
 - The GitHub token lasts up to a year. When it ends, the app asks for a new one. Your progress stays on each device in the meantime.
@@ -63,6 +64,30 @@ Lessons load from `lessons.json` in the private repo, and the app checks for a n
 - **Words** are JMdict ids. One that isn't in `data/words.json` joins the Vocabulary section from here, and words JMdict doesn't have use numbers from 9000001.
 - **Ids are permanent,** because ticks and answers are saved against them.
 
+## Books and recordings
+
+`lessons.json` can also describe books and recordings of words. Both are optional:
+
+```json
+"library": {
+  "sources": { "s1": { "name": "My books", "folder": "books/mine", "credit": "Who made them.", "href": "https://example.com", "licence": { "name": "CC BY 4.0", "href": "https://creativecommons.org/licenses/by/4.0/" } } },
+  "levels": [{ "id": "easy", "name": "Easy", "about": "Short sentences." }],
+  "books": [{ "id": "b1", "source": "s1", "level": "easy", "title": "ねこ", "pages": 12, "audio": "audio.mp3" }]
+},
+"recordings": {
+  "folder": "audio/words", "name": "Example", "credit": "Who recorded them.", "href": "https://example.com", "licence": { "name": "CC BY 4.0", "href": "https://creativecommons.org/licenses/by/4.0/" },
+  "packs": [{ "name": "common", "ids": [1467640] }]
+}
+```
+
+- **Books** are in `<folder>/<book id>/` in the private repo, with `cover.webp` and a picture of each page, `001.webp` onwards. Add `"rtl": true` if the pages go from right to left, `"wide": true` if each picture is already two pages, and `audio` with the name of a recording of the whole book. A book can have its own `credit` and `licence`, and a `note` to show instead of its level.
+- **Titles** can have readings, written like the lessons: `{黒|くろ}い{犬|いぬ}`.
+- **Stories** have `"story": true`. Their text is in `story.json` as `{ "title": "…", "pages": [["Japanese", "English"]] }`, written like the lessons, so readings follow your furigana setting and words open in Vocabulary. Each page has a picture, and `001.mp3` onwards if the story has `"audio": true`.
+- **A week's books:** give a week `"books": ["b1"]` to show them beside its lessons.
+- **Recordings** are ordinary zips, `<folder>/<pack>.zip`, holding `<word id>.mp3`. The first word played from a pack brings the whole pack.
+- **Files stay on the device** once opened, so a changed one needs a new name.
+- **Check the licence** before adding anything, and don't change books whose licence rules that out.
+
 ## How it's built
 
 Plain HTML, CSS and JavaScript with no build step.
@@ -72,7 +97,10 @@ Plain HTML, CSS and JavaScript with no build step.
 | `js/sections.js` | The list of sections, and how to add one |
 | `js/plan.js` | The routine to start from, the stages and the resource links. Plain text, easy to change |
 | `js/routine.js` | The Today page's routine, ticks and minutes |
-| `js/views/book.js` | Opens book pages from the private repo and keeps them on the device |
+| `js/files.js` | Fetches files from the private repo once and keeps them on the device |
+| `js/views/book.js` | Opens pages of a coursebook from a lesson |
+| `js/library.js`, `js/views/books.js`, `js/views/reader.js` | Books: what to read next, the shelves and the reader |
+| `js/recordings.js` | Recordings of words in the Vocabulary section |
 | `js/course.js` | Lessons: reading the file, what's next, and which words come first |
 | `js/words.js` | The Vocabulary section: what comes next, and which answers count |
 | `js/furigana.js` | Readings above kanji you haven't studied |
@@ -82,7 +110,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `js/merge.js`, `js/sync.js` | Combining devices and GitHub sync |
 | `js/store.js` | Storage on the device |
 | `js/session.js`, `js/views/` | Quizzes and screens |
-| `js/sounds.js` | Recordings in the private repo, one zip per level |
+| `js/sounds.js` | The kanji section's recordings in the private repo, one zip per level |
 | `js/keytest.js` | The keyboard test in Settings |
 
 ## Credits

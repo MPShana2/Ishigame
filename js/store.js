@@ -292,7 +292,7 @@ export async function setMark(id, value) {
   emit('log');
 }
 export const mark = id => state.head.marks[id]?.[0] ?? null;
-/** The courses from the private repo: {sha, courses, at}. */
+/** The lessons from the private repo: {sha, courses, library, recordings, at}. */
 export async function setCourse(course) { await saveMeta('course', course); emit('content'); }
 export async function setNote(id, patch) {
   const n = { syn: [], mn: '', rn: '', ...state.notes.get(id), ...patch, u: srs.after(state.notes.get(id), now()) };

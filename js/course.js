@@ -5,8 +5,10 @@ import * as store from './store.js';
 import { state } from './store.js';
 import { weekOf, shift, isDay } from './routine.js';
 import { plain } from './furigana.js';
+import { readLibrary } from './library.js';
+import { readRecordings } from './recordings.js';
 
-/** Check a lessons file, and take the courses out of it. */
+/** Check a lessons file, and take what's in it: the courses, any books to read beside them, and any recordings of words. */
 export function readCourses(text) {
   let file;
   try { file = JSON.parse(text); } catch { file = null; }
@@ -14,7 +16,7 @@ export function readCourses(text) {
   if (file.v > 1) throw new Error('These lessons need a newer version of the app. Update this device first.');
   const good = c => c.id && c.name && Array.isArray(c.weeks) && c.weeks.every(w => w.id && Array.isArray(w.parts) && partsOf(w).every(p => p.id && p.name && Array.isArray(p.tasks)));
   if (!file.courses.every(good)) throw new Error('lessons.json in your repo has a mistake in it, so it wasn’t loaded.');
-  return file.courses;
+  return { courses: file.courses, library: readLibrary(file), recordings: readRecordings(file) };
 }
 
 /** A week's lessons, and its check if it has one. */

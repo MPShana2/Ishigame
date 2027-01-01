@@ -8,6 +8,7 @@ import { loadCourses } from '../sync.js';
 import { canSpeak, say, soundButton } from '../media.js';
 import { marks, plain, readingsIn, usual, spoken } from '../furigana.js';
 import { bookLink, canOpen } from './book.js';
+import { lessonTabs, weekBooks } from './books.js';
 import { toHira } from '../answers.js';
 import { markKnown } from './item.js';
 import { h, icon, plural, toast, dialog, sheet } from '../ui.js';
@@ -24,7 +25,7 @@ const listen = text => canSpeak() && h('button.round', { type: 'button', 'aria-l
 const line = (ja, en) => [h('div.said-row', h('p.said', { lang: 'ja' }, marks(ja, true)), listen(ja)), en && h('p.quiet.english-line', en)];
 
 /** What a tapped word means, without leaving the page. */
-async function lookUp(id) {
+export async function lookUp(id) {
   const w = state.words.get(id), r = state.recs.get(id), fresh = !r?.st;
   if (!w) return;
   const go = await dialog(h('span', { lang: 'ja' }, w.c), h('div', h('div.said-row', h('p.said', { lang: 'ja' }, w.r.map(x => x[0]).join('、')), soundButton(w, null, w.r[0][0])),
@@ -248,7 +249,7 @@ function lessonView(at, tab, spot) {
   return page(h('header', h('div.top', h('h1', part.name, part.title && [': ', mixed(part.title, false)]), h('a', { href: `#/course/${c.id}` }, 'All lessons')), tabs),
     part.about && part.about !== part.tasks[0]?.text && h('p', mixed(part.about)), part.note && h('p', mixed(part.note)),
     part.goals?.length > 0 && h('div', h('h3', 'After this you can'), h('ul.notes', part.goals.map(g => h('li', mixed(g))))),
-    h('div', say_, h('div.meter.big', { 'aria-hidden': 'true' }, bar)), h('ul.tasks', part.tasks.map(t => taskRow({ c, week, part }, t, update))),
+    h('div', say_, h('div.meter.big', { 'aria-hidden': 'true' }, bar)), h('ul.tasks', part.tasks.map(t => taskRow({ c, week, part }, t, update))), weekBooks(week),
     h('nav.pager', { 'aria-label': 'Lessons' }, near(i - 1) || h('span'), near(i + 1)));
 }
 
@@ -264,17 +265,17 @@ const none = () => h('main.page', h('h1', 'Lessons'), h('p', 'Lessons load from 
   state.gh ? h('button', { type: 'button', onclick: check }, 'Look for lessons') : h('a.button', { href: '#/settings' }, 'Connect your repo'));
 
 function overview(c) {
-  const next = course.next(c), now = course.thisWeek(c), all = course.courses(), today = (routine.dateOf(store.today()).getDay() + 6) % 7;
+  const next = course.next(c), now = course.thisWeek(c), today = (routine.dateOf(store.today()).getDay() + 6) % 7;
   const names = routine.weekOf(store.today()).map(d => routine.dateOf(d).toLocaleDateString([], { weekday: 'long' }));
   const row = (week, part) => { const p = course.progress([part]); return h('li', h('a', { href: course.address(c, part) }, h('b', part.name), h('span.quiet', p.done === p.of ? 'Done' : `${p.done} of ${p.of}`), h('span.quiet', mixed(part.title ?? part.about ?? '', false)), p.done > 0 && meter(p))); };
   // Only the week it's planned for and the week you've reached start open.
   const fold = (w, name, when, ...body) => h(`details.fold.course-week${w === now ? '.now' : ''}`, { open: w === now || w === next?.week }, h('summary', name, when, h('span.fold-name', w.name ?? w.parts.map(p => p.name).join(', ')), meter(course.progress(course.partsOf(w)))), body);
-  const tabs = all.length > 1 && h('nav.tabs.sections', { 'aria-label': 'Courses' }, all.map(x => h('a', { href: `#/course/${x.id}`, 'aria-current': x === c ? 'page' : null }, x.name)));
+  const tabs = lessonTabs(c.id);
   return page(h('header', h('div.top', h('h1', tabs ? 'Lessons' : c.name)), tabs), c.about && h('p', c.about),
     next ? h('a.next-up', { href: next.href }, h('span', course.total(c).done ? 'Carry on with' : 'Start with'), h('b', next.text), icon('next')) : h('p.break', 'You’ve finished every lesson here.'),
     c.weeks.map((w, i) => fold(w, h('h2', `Week ${i + 1}`), h('span.quiet', w === now ? 'This week' : course.starts(c, w) ? `From ${day(course.starts(c, w))}` : ''),
       w === now && w.note && h('p', mixed(w.note)), w === now && w.days?.length === 7 && h('div', h('p', h('b', `${names[today]}: `), w.days[today]), h('details', h('summary', 'Day by day'), h('ol.days', w.days.map((text, n) => h('li', { 'aria-current': n === today ? 'date' : null }, h('b', names[n]), h('span', text)))))),
-      h('ol.weeks', course.partsOf(w).map(p => row(w, p))))),
+      h('ol.weeks', course.partsOf(w).map(p => row(w, p))), weekBooks(w))),
     c.tips?.length > 0 && h('details', h('summary', 'How to use these lessons'), h('ul.tips', c.tips.map(([lead, text]) => h('li', h('b', lead), ' ', mixed(text))))),
     c.credit && h('p.quiet', c.credit), state.gh && h('button.link', { type: 'button', onclick: check }, 'Check for new lessons'));
 }

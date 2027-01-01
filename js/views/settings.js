@@ -9,6 +9,8 @@ import { saveSounds, uploadSounds } from '../sounds.js';
 import { SECTIONS } from '../sections.js';
 import { courses } from '../course.js';
 import { canSpeak, say } from '../media.js';
+import { recordings, keepAll, allKept } from '../recordings.js';
+import { credit } from './books.js';
 import { sentence } from '../furigana.js';
 import { h, dialog, toast, plural, dateText, clock, VERSION } from '../ui.js';
 
@@ -135,9 +137,20 @@ async function restore(e) {
   } catch (x) { toast(x instanceof SyntaxError ? 'That file isn’t an Ishigame backup.' : x.message, { ms: 6000 }); }
 }
 
+/** Where the words' recordings come from, and a way to have them all without a connection. */
+function recordingsPart() {
+  const r = recordings(), line = h('p.quiet', { 'aria-live': 'polite' }), b = h('button.plain', { type: 'button', onclick: async () => {
+    b.disabled = true;
+    try { await keepAll((n, of) => { line.textContent = `Saving part ${n + 1} of ${of}…`; }); b.remove(); line.textContent = 'All of them are on this device.'; }
+    catch (e) { line.textContent = e.kind === 'offline' ? 'The connection was lost. What’s done is kept, so you can carry on later.' : e.message; b.disabled = false; }
+  } }, 'Save them all on this device');
+  allKept().then(yes => { if (yes) { b.remove(); line.textContent = 'All of them are on this device.'; } });
+  return h('fieldset', h('legend', 'Recordings'), h('p', `${r.packs.reduce((n, p) => n + p.ids.length, 0).toLocaleString()} words are said by a person. This device’s voice says the rest.`), h('div.actions', b), line, credit(r));
+}
+
 /** What the Vocabulary section teaches, and how it asks. */
 function wordsGroup() {
-  const heard = h('p.quiet', canSpeak() ? '' : 'This device has no Japanese voice yet, so listening questions are skipped here. Add one in its text-to-speech settings, then reopen Ishigame.');
+  const heard = h('p.quiet', canSpeak() ? '' : recordings() ? 'This device has no Japanese voice yet, so only words with a recording are asked by ear here. Add one in its text-to-speech settings, then reopen Ishigame.' : 'This device has no Japanese voice yet, so listening questions are skipped here. Add one in its text-to-speech settings, then reopen Ishigame.');
   const from = C('wordLevel', 'Start JLPT words at', [5, 4, 3, 2, 1].map(n => [n, `N${n}`]), 'Easier levels are left out.');
   const sync_ = () => { from.hidden = state.settings.wordOrder !== 'jlpt'; };
   const order = C('wordOrder', 'Which words, in what order', [['common', 'Most common first (10,000 words)'], ['jlpt', 'JLPT, N5 to N1']], 'You can switch any time. Words you’ve started keep their reviews.');
@@ -149,7 +162,7 @@ function wordsGroup() {
     courses().length > 0 && T('wordLessons', 'Start with words from my lessons', 'The main words of each lesson, up to the one you’re on.'),
     h('fieldset', h('legend', 'How to ask'), T('askMeaning', 'Japanese to English', 'See the word, type its meaning.'), T('askRecall', 'English to Japanese', 'See the meaning, type the word.'), T('askListening', 'Listening', 'Hear the word, type its meaning.'),
       h('p.quiet', 'Each review asks every kind that’s on, and a word moves up once all of them are right.')),
-    h('div.actions', h('button.plain', { type: 'button', onclick: () => { if (!say('これは日本語の音声です。')) toast('This device has no Japanese voice.'); } }, 'Test the Japanese voice')), heard);
+    h('div.actions', h('button.plain', { type: 'button', onclick: () => { if (!say('これは日本語の音声です。')) toast('This device has no Japanese voice.'); } }, 'Test the Japanese voice')), heard, recordings() && recordingsPart());
   return el;
 }
 

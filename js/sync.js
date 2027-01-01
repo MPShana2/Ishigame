@@ -98,10 +98,10 @@ export async function loadCourses() {
   if (res.status === 404) return false;
   if (!res.ok) throw new SyncError(`GitHub answered with error ${res.status}.`, 'server');
   const { sha } = await res.json();
-  if (sha === state.course?.sha) return true;
+  if (sha === state.course?.sha && 'library' in state.course) return true; // versions before 2.6 left out the books
   const blob = await api(gh, `/git/blobs/${sha}`, { raw: true });
   if (!blob.ok) throw new SyncError(`GitHub answered with error ${blob.status}.`, 'server');
-  await setCourse({ sha, courses: readCourses(await blob.text()), at: Date.now() });
+  await setCourse({ sha, ...readCourses(await blob.text()), at: Date.now() });
   return true;
 }
 

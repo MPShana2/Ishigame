@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { state } from './store.js';
 import * as words from './words.js';
 import * as srs from './srs.js';
-import { canSpeak } from './media.js';
+import { canHear } from './media.js';
 
 const POOL = 10; // how many items are in play at once, so meaning and reading come up close together
 
@@ -15,7 +15,7 @@ const POOL = 10; // how many items are in play at once, so meaning and reading c
 export function partsOf(subject, session) {
   if (subject.t === 'w') {
     const S = state.settings, on = session?.parts ?? [S.askMeaning && 'm', S.askRecall && 'e', S.askListening && 'l'];
-    const out = on.filter(p => p && (p !== 'l' || !session?.muted && canSpeak()));
+    const out = on.filter(p => p && (p !== 'l' || !session?.muted && canHear(subject)));
     return out.length ? out : ['m'];
   }
   return subject.r.length && (subject.t === 'k' || subject.t === 'v') ? ['m', 'r'] : ['m'];

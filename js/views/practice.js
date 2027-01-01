@@ -5,6 +5,7 @@ import { Session } from '../session.js';
 import { h, plural } from '../ui.js';
 import { sectionTabs } from './browse.js';
 import { canSpeak } from '../media.js';
+import { recordings } from '../recordings.js';
 
 let lastSection = 'kanji';
 
@@ -18,7 +19,7 @@ export function practiceView(query, start) {
   const button = h('button', { type: 'submit' }), size = h('select', { name: 'size' }, [10, 20, 50, 100].map(n => h('option', { value: String(n), selected: n === 20 }, plural(n, 'item'))));
   f.append(
     h('fieldset', h('legend', 'Which items'), h('div.choices', [['any', 'Anything I’ve learned'], ['trouble', 'Trouble spots'], ['recent', 'Learned in the last week'], ...(inWords ? [] : [['level', 'My current level']])].map(([v, l]) => h('label.tick', h('input', { type: 'radio', name: 'set', value: v, checked: (query.get('preset') ?? 'any') === v }), h('span', l))))),
-    inWords ? h('fieldset', h('legend', 'How to ask'), h('div.choices', box('p', 'm', 'Japanese to English'), box('p', 'e', 'English to Japanese'), canSpeak() && box('p', 'l', 'Listening'))) :
+    inWords ? h('fieldset', h('legend', 'How to ask'), h('div.choices', box('p', 'm', 'Japanese to English'), box('p', 'e', 'English to Japanese'), (canSpeak() || recordings()) && box('p', 'l', 'Listening'))) :
     h('fieldset', h('legend', 'Types'), h('div.choices', box('t', 'r', 'Radicals'), box('t', 'k', 'Kanji'), box('t', 'v', 'Vocabulary'))),
     h('fieldset', h('legend', 'Stages'), h('div.choices', GROUPS.map(g => box('g', g.key, g.name)))),
     inWords ? h('fieldset', h('legend', 'JLPT'), h('div.choices', [5, 4, 3, 2, 1].map(n => box('j', String(n), `N${n}`)), box('j', '0', 'Not on a list'))) :

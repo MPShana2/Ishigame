@@ -3,14 +3,18 @@ import { state } from '../store.js';
 import * as routine from '../routine.js';
 import * as words from '../words.js';
 import * as course from '../course.js';
+import * as library from '../library.js';
 import { TIMES, RESOURCES, STAGES } from '../plan.js';
 import { SECTIONS, reviewsOf } from '../sections.js';
+import { marks, usual } from '../furigana.js';
 import { h, icon, plural, toast } from '../ui.js';
 
 const away = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+/** A link to a resource, or to the app's own page for it once it has one. */
+const link = (key, text) => (key === 'tadoku' && library.library()?.sources.tadoku ? h('a', { href: '#/books' }, text) : away(RESOURCES[key].href, text));
 const long = day => routine.dateOf(day).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 /** Text from plan.js, with its {text|key} marks as links. */
-const hint = text => text.split(/(\{[^}]*\})/).map(bit => { const m = /^\{(.*)\|(\w+)\}$/.exec(bit); return m ? away(RESOURCES[m[2]].href, m[1]) : bit; });
+const hint = text => text.split(/(\{[^}]*\})/).map(bit => { const m = /^\{(.*)\|(\w+)\}$/.exec(bit); return m ? link(m[2], m[1]) : bit; });
 const between = (list, mark) => list.flatMap((x, i) => (i ? [mark, x] : [x]));
 
 /** What to do for a step: live counts for reviews, and the stage's suggestion plus your own links for the rest. */
@@ -26,7 +30,8 @@ function advice(step) {
   }
   // A lesson to do takes the place of the plan's grammar. For reading and listening it's one more thing to pick from.
   const c = course.current(), lesson = c && course.next(c, step.id), text = lesson && step.id === 'grammar' ? null : routine.stage()[step.id];
-  return [lesson && h('span', h('a', { href: lesson.href }, lesson.text)), text && h('span', hint(text)), own.length > 0 && h('span', between(own, ', '))];
+  const book = step.id === 'read' && library.upNext()[0];
+  return [lesson && h('span', h('a', { href: lesson.href }, lesson.text)), book && h('span', h('a', { href: `#/books/${book.id}`, lang: 'ja', 'data-furigana': usual() }, marks(book.title)), ', or ', h('a', { href: '#/books' }, 'another book')), text && h('span', hint(text)), own.length > 0 && h('span', between(own, ', '))];
 }
 
 /** One step: tick it, or write down the minutes. Updates in place, so a tap that follows typing isn't lost. */
@@ -92,8 +97,8 @@ function removeLink(link) {
   toast(`Removed ${link.name}.`, { ms: 7000, action: ['Undo', () => store.setSetting('links', before)] });
 }
 function shelf() {
-  const s = routine.stage(), all = Object.values(RESOURCES);
-  const item = (r, more) => h('li', h('div', away(r.href, r.name), r.cost && h('span.quiet', r.cost)), r.use && h('p.quiet', r.use), more && h('p.quiet', more));
+  const s = routine.stage(), all = Object.entries(RESOURCES).map(([key, r]) => ({ key, ...r }));
+  const item = (r, more) => h('li', h('div', link(r.key, r.name), r.cost && h('span.quiet', r.cost)), r.use && h('p.quiet', r.use), more && h('p.quiet', more));
   const later = all.filter(r => !r.stages.includes(s.n));
   return h('section', h('h2', 'Resources'),
     h('ul.shelf', state.settings.links.map(l => h('li', h('div', away(l.href, l.name), h('button.round', { type: 'button', 'aria-label': `Remove ${l.name}`, onclick: () => removeLink(l) }, icon('close'))))), all.filter(r => r.stages.includes(s.n)).map(r => item(r))),
